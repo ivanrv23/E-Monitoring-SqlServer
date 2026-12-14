@@ -754,16 +754,22 @@ class MainView:
             return None
     
     def mostrarFiltroFechasAcelerografos():
-        comboAcelerografos = MainView.main_window.findChild(QComboBox, "cb_tipo_grafico_acelerografos")
-        tipografica = comboAcelerografos.currentData()
-        if tipografica == "AMA":
-            MainView.mostrarDialogoFiltroFechas("ACELEROGRAFOS")
-        else:
-            fechaini, horaini, horafin = Personalizacion.dialogoFiltroHoras(MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal)
+        # Filtro de horas SOLO si hay un acelerógrafo marcado de tipo XML
+        # y la gráfica es Aceleración, Velocidad o Desplazamiento.
+        # En cualquier otro caso se muestra el filtro de fechas.
+        if AcelerografosView.filtroHorasDisponible():
+            fechaini, horaini, horafin = Personalizacion.dialogoFiltroHoras(
+                MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal)
             if fechaini and horaini and horafin:
-                MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal = fechaini, horaini, horafin
-                AcelerografosView.actualizarVistaAcelerografos(MainView.acelerofechainicial, MainView.acelerofechafinal, MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal)
-    
+                MainView.acelerografofecha = fechaini
+                MainView.acelerohorainicial = horaini
+                MainView.acelerohorafinal = horafin
+                AcelerografosView.actualizarVistaAcelerografos(
+                    MainView.acelerofechainicial, MainView.acelerofechafinal,
+                    MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal)
+        else:
+            MainView.mostrarDialogoFiltroFechas("ACELEROGRAFOS")
+
     def mostrarDialogoFiltroFechas(tipo):
         if tipo == "VISOR":
             fechainifiltro, fechafinfiltro = MainView.prismafechainicial, MainView.prismafechafinal
@@ -799,6 +805,11 @@ class MainView:
             elif tipo == "CELDAS":
                 CeldasView.actualizarVistaCeldas(MainView.celdafechainicial, MainView.celdafechafinal)
             elif tipo == "ACELEROGRAFOS":
+                fin = datetime.strptime(MainView.acelerofechafinal, "%Y-%m-%d %H:%M:%S")
+                ini = datetime.strptime(MainView.acelerofechainicial, "%Y-%m-%d %H:%M:%S")
+                MainView.acelerografofecha = str(fin.date())
+                MainView.acelerohorainicial = ini.strftime("%H:%M:%S")
+                MainView.acelerohorafinal = fin.strftime("%H:%M:%S")
                 AcelerografosView.actualizarVistaAcelerografos(MainView.acelerofechainicial, MainView.acelerofechafinal, MainView.acelerografofecha, MainView.acelerohorainicial, MainView.acelerohorafinal)
             elif tipo == "ANALISIS":
                 AnalisisView.actualizarVistaAnalisis(MainView.prismafechainicial, MainView.prismafechafinal)

@@ -18,6 +18,87 @@ from pyrocko.util import time_to_str
 import xml.etree.ElementTree as ET
 import pandas as pd
 import shutil
+from datetime import datetime, timedelta
+from controllers.AcelerografoController import AcelerografoController
+from scipy.signal import detrend
+from matplotlib.figure import Figure
+from matplotlib.ticker import FuncFormatter
+
+G = 9.80665
+
+# Factor para pasar el valor del TXT a m/s²
+# Web (la que da el máximo correcto): el TXT se trata como mg
+FACTOR_A_MS2 = 1e-3 * G
+# Si el TXT estuviera realmente en cm/s², sería: FACTOR_A_MS2 = 0.01
+
+def _redondeo_js(x):
+    """Math.round de JavaScript (redondea .5 hacia arriba)."""
+    return int(np.floor(x + 0.5))
+
+def _bandpass_fft(x, fs, f0, f1):
+    """Pasa-banda rectangular por FFT, igual que bandpass() de la web."""
+    n = len(x)
+    N = 1 << int(np.ceil(np.log2(n)))
+    buf = np.zeros(N)
+    buf[:n] = x
+    spec = np.fft.fft(buf)
+    f = np.abs(np.fft.fftfreq(N, d=1.0 / fs))
+    spec[(f < f0) | (f > f1)] = 0
+    return np.fft.ifft(spec).real[:n]
+
+def _integ_corr(acc_ms2, fs):
+    """Igual que integCorr() de la web. Entrada m/s², salida (vel m/s, disp m)."""
+    dt = 1.0 / fs
+    npp = min(_redondeo_js(20 * fs), len(acc_ms2))
+    acc = acc_ms2 - np.mean(acc_ms2[:npp])
+    vel = cumulative_trapezoid(acc, dx=dt, initial=0)
+    vel = vel - np.mean(vel[:npp])
+    vel = detrend(vel)
+    disp = cumulative_trapezoid(vel, dx=dt, initial=0)
+    disp = disp - np.mean(disp[:npp])
+    disp = detrend(disp)
+    return vel, disp
+
+# Mismo factor que la unidad cm/s² de la web (UNIDADES: cms2 -> 0.981)
+FACTOR_UNIDAD_WEB = 0.981
+
+# Factores desde el TXT (en mg) hacia cada unidad
+FACTORES_ACE = {'m/s²': FACTOR_A_MS2, 'g': 1e-3, 'cm/s²': FACTOR_UNIDAD_WEB, 'mg': 1.0}
+# Se conserva el escalado de la web (FACTOR_UNIDAD_WEB) para cm/s y cm
+# Velocidad y desplazamiento: las claves son las mismas que usa el combo de la vista
+# Velocidad (base en m/s) y desplazamiento (base en m).
+# Se conserva el escalado de la web (FACTOR_UNIDAD_WEB) tal como estaba.
+FACTORES_VEL = {
+    'm/s': FACTOR_UNIDAD_WEB,
+    'cm/s': 100 * FACTOR_UNIDAD_WEB,
+    'mm/s': 1000 * FACTOR_UNIDAD_WEB,
+}
+FACTORES_DESP = {
+    'm': FACTOR_UNIDAD_WEB,
+    'cm': 100 * FACTOR_UNIDAD_WEB,
+    'mm': 1000 * FACTOR_UNIDAD_WEB,
+}
+
+def _integrar_txt(t, x, y, z, tipo, unidad=None):
+    """AVE -> velocidad, ADE -> desplazamiento, escalados según la unidad elegida."""
+    n = len(t)
+    if n < 2:
+        raise ValueError("El archivo tiene muy pocas muestras.")
+    if tipo == 'AVE':
+        factores, defecto, nombre = FACTORES_VEL, 'cm/s', 'Velocidad'
+    else:
+        factores, defecto, nombre = FACTORES_DESP, 'cm', 'Desplazamiento'
+    if unidad not in factores:
+        unidad = defecto
+    factor = factores[unidad]
+    fs = 1.0 / ((t[-1] - t[0]) / (n - 1))
+    resultado = {}
+    for k, v in {'X': x, 'Y': y, 'Z': z}.items():
+        filtrada = _bandpass_fft(np.asarray(v, float), fs, 0.5, 25.0)
+        vel, disp = _integ_corr(filtrada * FACTOR_A_MS2, fs)
+        base = vel if tipo == 'AVE' else disp
+        resultado[k] = base * factor
+    return resultado, unidad, nombre
 
 def mostrar_grafico_en_widget(widget, fig):
     # Limpiar el widget si ya tiene contenido
@@ -443,91 +524,125 @@ def configurar_graficos(resultados, titulo_principal, ejeymin, ejeymax, ejeyprin
     fig.subplots_adjust(top=0.9, bottom=0.1, left=0.1, right=0.95, hspace=0.1)
     return fig, avisolabels
 
-def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, id_acelerografo, nombre_acelerografo, unidad_g, fecha_analisis=None, tiempo_minimo=None, tiempo_maximo=None):
+def obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis=None):
+    print(">>> obtener_ruta_base llamada:", proyecto_id, id_acelerografo, fecha_analisis)
+    ruta_defecto = os.path.join(
+        resource_path('resources'), 'workspace', 'ACELEROGRAFOS',
+        f'proyecto{proyecto_id}', str(id_acelerografo))
+    if fecha_analisis:
+        try:
+            dia = datetime.strptime(f"{fecha_analisis[0]}-{int(fecha_analisis[1]):03d}", "%Y-%j")
+            ruta = AcelerografoController.ctrlObtenerRutaAcelerografoPorFecha(
+                proyecto_id, id_acelerografo, dia, dia + timedelta(days=1))
+        except Exception:
+            ruta = ""
+        ruta = AcelerografoController.ctrlRutaAAbsoluta(ruta)  
+        if ruta:
+            if os.path.isfile(ruta):          # si guardaste un archivo, usar su carpeta
+                ruta = os.path.dirname(ruta)
+            if os.path.isdir(ruta):
+                return ruta
+    return ruta_defecto
+
+# Factores desde m/s² (aceleración real del XML), m/s (vel) y m (desp)
+FACT_XML = {
+    'AAC': {'m/s²': 1.0, 'cm/s²': 100.0, 'g': 1.0 / G, 'mg': 1000.0 / G},
+    'AVE': {'m/s': 1.0, 'cm/s': 100.0, 'mm/s': 1000.0},
+    'ADE': {'m': 1.0, 'cm': 100.0, 'mm': 1000.0},
+}
+CORREGIR_DERIVA = False   # False = forma de antes (sin filtro); True = filtrado 0.5-25 Hz
+DEF_XML = {'AAC': 'cm/s²', 'AVE': 'cm/s', 'ADE': 'cm'}
+NOMBRE_XML = {'AAC': 'Aceleración', 'AVE': 'Velocidad', 'ADE': 'Desplazamiento'}
+COMP_XML = {'HNE': 'X', 'HNN': 'Y', 'HNZ': 'Z'}
+
+def _canales_xml(resultados, tipo, unidad):
+    if unidad not in FACT_XML[tipo]:
+        unidad = DEF_XML[tipo]
+    factor = FACT_XML[tipo][unidad]
+    n = min(len(r['datos_plot']) for r in resultados)
+    if n < 2:
+        raise ValueError("Muy pocas muestras en el intervalo seleccionado.")
+    t = np.asarray(resultados[0]['t_plot'][:n], float)
+    if CORREGIR_DERIVA:
+        t = t - t[0]                      # el eje X empieza en 0
+    canales = {}
+    for r in resultados:
+        clave = COMP_XML.get(r['componente'])
+        if clave is None:
+            continue
+        datos = np.asarray(r['datos_plot'][:n], float)   # m/s², m/s o m
+        if CORREGIR_DERIVA and tipo != 'AAC':
+            filtrada = _bandpass_fft(datos, r['fs'], 0.5, 25.0)
+            vel, disp = _integ_corr(filtrada, r['fs'])
+            datos = vel if tipo == 'AVE' else disp
+        canales[clave] = datos * factor
+    if not canales:
+        raise ValueError("No se encontraron componentes HNE/HNN/HNZ.")
+    return t, canales, unidad
+
+def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, id_acelerografo,
+                                    nombre_acelerografo, unidad_g, fecha_analisis=None,
+                                    tiempo_minimo=None, tiempo_maximo=None, unidad=None):
     try:
         tmin_plot = hora_a_segundos(tiempo_minimo) if tiempo_minimo else None
         tmax_plot = hora_a_segundos(tiempo_maximo) if tiempo_maximo else None
         colores = ['red', 'blue', 'green']
-        # Construir ruta base usando os.path.join
-        ruta_base = os.path.join(
-            resource_path('resources'),
-            'workspace',
-            'ACELEROGRAFOS',
-            f'proyecto{proyecto_id}',
-            str(id_acelerografo))
-        
-        # Verificar si existe el directorio
+        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis)
+
         if not os.path.exists(ruta_base):
             mostrar_mensaje("Error", f"Directorio no encontrado: {ruta_base}", "error")
             return
-        
-        # Buscar archivo XML
+
         archivos_xml = [a for a in os.listdir(ruta_base) if a.lower().endswith('.xml')]
         if not archivos_xml:
             mostrar_mensaje("Error", f"No se encontró archivo XML para {nombre_acelerografo}", "error")
             return
-        
-        # Cargar inventario desde XML
         archivo_xml = os.path.join(ruta_base, archivos_xml[0])
-        
-        # Patrones para buscar archivos de datos
+
         patron_archivo = re.compile(r'^.+\.(HN[E|N|Z])\.D?\.(\d{4}\.\d{3})$')
         archivos_por_fecha = {}
-        
-        # Listar archivos usando rutas completas
         for nombre_archivo in os.listdir(ruta_base):
             ruta_completa = os.path.join(ruta_base, nombre_archivo)
-            
             if not os.path.isfile(ruta_completa):
                 continue
-                
             match = patron_archivo.match(nombre_archivo)
             if match:
-                componente = match.group(1)
-                fecha = match.group(2)
-                if fecha not in archivos_por_fecha:
-                    archivos_por_fecha[fecha] = []
-                archivos_por_fecha[fecha].append(ruta_completa)
-        
-        # Seleccionar fecha
+                archivos_por_fecha.setdefault(match.group(2), []).append(ruta_completa)
+
         fecha_seleccionada = None
         if fecha_analisis:
-            # Formato: AAAA.DDD
             fecha_str = f"{fecha_analisis[0]}.{fecha_analisis[1]:03d}"
             if fecha_str in archivos_por_fecha:
                 fecha_seleccionada = fecha_str
         else:
             fechas_ordenadas = sorted(archivos_por_fecha.keys(), reverse=True)
             fecha_seleccionada = fechas_ordenadas[0] if fechas_ordenadas else None
-        
+
         if not fecha_seleccionada:
             mostrar_mensaje("Error", "No se encontraron archivos para la fecha seleccionada.", "error")
             return
-        
-        # Tomar los tres últimos archivos de la fecha seleccionada (rutas completas)
+
         archivos = archivos_por_fecha[fecha_seleccionada][-3:]
-        # Cargar XML
         tree = ET.parse(archivo_xml)
         ns = {'ns': 'http://www.fdsn.org/xml/station/1'}
 
-        # Procesamiento paralelo
+        # Siempre aceleración en m/s²; vel/desp se calculan en _canales_xml
+        tipo_calc = 'AAC' if (CORREGIR_DERIVA or tipo_grafico == 'AAC') else tipo_grafico
         resultados = procesar_paralelamente(
-            archivos, tree.getroot(), tipo_grafico, colores, 
-            unidad_g, tmin_plot, tmax_plot, ns
+            archivos, tree.getroot(), tipo_calc, colores,
+            False, tmin_plot, tmax_plot, ns
         )
         resultados_ordenados = sorted(resultados, key=lambda x: x['componente'])
-        
-        # Generar y mostrar en widget
-        titulo_principal = generar_titulo(tipo_grafico,nombre_acelerografo, unidad_g, resultados_ordenados[0]['tmin'], tiempo_minimo,tiempo_maximo)
-        # Ajustar limites de gráficas eje y
-        ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = 0, 0, 0, 0, 0
-        dataeje = ConfiguracionController.ctrlObtenerConfiguracionEje(proyecto_id, "ACELEROGRAFOS", tipo_grafico)
-        if dataeje:
-            ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = dataeje[4], dataeje[5], dataeje[6], dataeje[7], dataeje[8]
-        fig, aviso = configurar_graficos(resultados_ordenados, titulo_principal, ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias)
-        mostrar_grafico_en_widget(widget_grafico, fig)  # Mostrar en widget
-        if aviso:
-            mostrar_mensaje("Ejes", "No se aplicó la configuración de ejes.", "advertencia")
+
+        if unidad is None and unidad_g:
+            unidad = 'g'
+        t, canales, unidad = _canales_xml(resultados_ordenados, tipo_grafico, unidad)
+
+        fecha_str = time_to_str(resultados_ordenados[0]['tmin'], format='%Y-%m-%d')
+        titulo = (f"{NOMBRE_XML[tipo_grafico]} - {nombre_acelerografo} - {fecha_str} "
+                  f"({tiempo_minimo} - {tiempo_maximo})")
+        fig = _figura_aceleraciones(t, canales, titulo, unidad, estilo='pico')
+        mostrar_grafico_en_widget(widget_grafico, fig)
     except Exception as e:
         mostrar_mensaje("Error", f"Error de procesamiento: {str(e)}", "error")
 
@@ -551,13 +666,7 @@ def generar_csvs_para_fecha(proyecto_id, id_acelerografo, tipo_dato,
         tmax_sec = hora_a_segundos(hora_analisis[1])
         
         # Construir ruta base del acelerógrafo
-        ruta_base = os.path.join(
-            resource_path('resources'),
-            'workspace',
-            'ACELEROGRAFOS',
-            f'proyecto{proyecto_id}',
-            str(id_acelerografo)
-        )
+        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis)
         
         # Verificar si existe el directorio
         if not os.path.exists(ruta_base):
@@ -793,3 +902,155 @@ def mostrarDialogoFiltroFechas(widget_grafico, id_seleccionado, idproyecto, nomb
     
     # Mostrar el diálogo
     dialog.exec()
+
+ETIQ_ACE = {'X': 'E-O', 'Y': 'N-S', 'Z': 'V'}
+COL_ACE = {'X': '#1f77b4', 'Y': '#d62728', 'Z': '#2ca02c'}
+
+def _leer_txt_syscom(ruta_txt):
+    import re as _re
+    with open(ruta_txt, 'r', encoding='utf-8', errors='ignore') as f:
+        lineas = [l.strip() for l in f if l.strip()]
+    print(">>> TXT:", ruta_txt)
+    print(">>> Primeras líneas:", lineas[:8])
+
+    def partir(l):
+        if '\t' in l:
+            p = l.split('\t')
+        elif ';' in l:
+            p = l.split(';')
+        elif ',' in l and ' ' not in l:
+            p = l.split(',')
+        else:
+            p = l.split()
+        return [x.strip().replace(',', '.') for x in p if x.strip()]
+
+    filas, nombres = [], None
+    for l in lineas:
+        partes = partir(l)
+        try:
+            filas.append([float(p) for p in partes])
+        except ValueError:
+            if not filas:               # encabezado antes de los datos
+                nombres = partes
+    if not filas:
+        raise ValueError("No se encontraron filas numéricas en el archivo.")
+
+    ncols = max(set(len(f) for f in filas), key=[len(f) for f in filas].count)
+    datos = np.array([f for f in filas if len(f) == ncols])
+    if ncols < 3:
+        raise ValueError(f"El archivo tiene {ncols} columna(s); se esperan al menos 3 (X, Y, Z).")
+
+    # ¿la primera columna es tiempo? (creciente y hay 4+ columnas)
+    if ncols >= 4 and np.all(np.diff(datos[:, 0]) > 0):
+        t = datos[:, 0] - datos[0, 0]
+        x, y, z = datos[:, 1], datos[:, 2], datos[:, 3] 
+    else:
+        t = np.arange(len(datos)) / 100.0     # asume 100 Hz
+        x, y, z = datos[:, -3], datos[:, -2], datos[:, -1]
+    print(">>> Columnas:", ncols, "| Encabezado:", nombres, "| Filas:", len(datos))
+    return t, x, y, z
+
+def _figura_aceleraciones(t, canales, titulo, unidad='cm/s²', estilo='pico'):
+    fig = Figure(figsize=(12, 9), layout='constrained')
+    axs = fig.subplots(len(canales), 1, sharex=True)
+    axs = [axs] if len(canales) == 1 else list(axs)
+    for i, (nombre, datos) in enumerate(canales.items()):
+        ax, color = axs[i], COL_ACE[nombre]
+        n = len(datos)
+        if n > 20000:
+            k = n // 10000
+            m = (n // k) * k
+            d = datos[:m].reshape(-1, k)
+            tt = t[:m].reshape(-1, k)[:, 0]
+            mn, mx = d.min(axis=1), d.max(axis=1)
+            ax.fill_between(tt, mn, mx, color=color, linewidth=0, alpha=0.9)
+            ax.plot(tt, mn, color=color, linewidth=0.6)
+            ax.plot(tt, mx, color=color, linewidth=0.6)
+        else:
+            ax.plot(t, datos, color=color, linewidth=0.6, alpha=0.9)
+        ymax = float(np.max(np.abs(datos))) * 1.15
+        ax.set_ylim(-ymax, ymax)
+        idx = int(np.argmax(np.abs(datos)))
+
+        # Decimales según la magnitud del máximo
+        pico = abs(datos[idx])
+        dec = 2 if pico >= 1 else (3 if pico >= 0.1 else (4 if pico >= 0.01 else 6))
+
+        if estilo == 'max':
+            # Estilo "Max" (acelerógrafos no XML)
+            ax.axvline(t[idx], color=color, linestyle='--', alpha=0.6, linewidth=1.0)
+            ax.plot(t[idx], datos[idx], 'o', color=color, markersize=5)
+            ax.text(0.01, 0.95,
+                    f"Max: {datos[idx]:.{dec}f} {unidad}",
+                    transform=ax.transAxes, fontsize=9, color='black',
+                    va='top', ha='left',
+                    bbox=dict(facecolor='white', alpha=0.9, edgecolor=color,
+                              boxstyle='round,pad=0.3'))
+        else:
+            # Estilo "Pico" (acelerógrafos XML)
+            ax.axvline(t[idx], color=color, linestyle='--', alpha=0.8, linewidth=1.2)
+            ax.plot(t[idx], datos[idx], 'o', color=color, markersize=7,
+                    markeredgecolor='white', markeredgewidth=1.5)
+            ax.text(0.98, 0.88,
+                    f"Pico: {datos[idx]:.6f} {unidad} @ {t[idx]:.2f} s",
+                    transform=ax.transAxes, fontsize=9, color=color,
+                    va='top', ha='right',
+                    bbox=dict(facecolor='white', alpha=0.8, edgecolor='gray',
+                              boxstyle='round,pad=0.3'))
+
+        ax.set_ylabel(f"{ETIQ_ACE[nombre]} ({unidad})", fontsize=10)
+        ax.grid(True, linestyle=':', alpha=0.5)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, p, d=dec: f"{v:.{d}f}"))
+        ax.yaxis.get_offset_text().set_visible(False)
+
+    axs[-1].set_xlabel('Tiempo (s)', fontsize=10)
+    fig.suptitle(titulo, fontsize=12)
+    return fig
+
+def _formatear_fecha(f):
+    try:
+        return pd.to_datetime(f).strftime('%Y-%m-%d %H:%M:%S')
+    except Exception:
+        return ""
+
+def procesar_aceleraciones_txt(widget_grafico, proyecto_id, id_acelerografo, nombre_acelerografo,
+                               ruta_directa=None, tipo='ACE', fecha=None, unidad=None):
+    try:
+        if ruta_directa:
+            ruta = ruta_directa
+        else:
+            ruta, fecha_bd = AcelerografoController.ctrlObtenerUltimoRegistroRutaAcelerografo(
+                proyecto_id, id_acelerografo)
+            if fecha is None:
+                fecha = fecha_bd
+        ruta = AcelerografoController.ctrlRutaAAbsoluta(ruta)
+        if not ruta or not os.path.exists(ruta):
+            mostrar_mensaje("Aceleraciones", f"No hay ruta válida en el último registro.\n{ruta}", "advertencia")
+            return
+        if os.path.isdir(ruta):
+            txts = [os.path.join(ruta, n) for n in os.listdir(ruta) if n.lower().endswith('.txt')]
+            if not txts:
+                mostrar_mensaje("Aceleraciones", f"No hay archivos .txt en:\n{ruta}", "advertencia")
+                return
+            archivo = max(txts, key=os.path.getmtime)
+        else:
+            archivo = ruta
+
+        t, x, y, z = _leer_txt_syscom(archivo)
+        if tipo in ('AVE', 'ADE'):
+            canales, unidad, nombre_tipo = _integrar_txt(t, x, y, z, tipo, unidad)
+        else:
+            if unidad not in FACTORES_ACE:
+                unidad = 'cm/s²'
+            f = FACTORES_ACE[unidad]
+            canales = {'X': x * f, 'Y': y * f, 'Z': z * f}
+            nombre_tipo = 'Aceleración'
+
+        fecha_str = _formatear_fecha(fecha)
+        titulo = f"{nombre_tipo} - {nombre_acelerografo}"
+        if fecha_str:
+            titulo += f" - {fecha_str}"
+        fig = _figura_aceleraciones(t, canales, titulo, unidad, estilo='max')
+        mostrar_grafico_en_widget(widget_grafico, fig)
+    except Exception as e:
+        mostrar_mensaje("Error", f"Error al graficar: {e}", "error")

@@ -178,9 +178,9 @@ class InclinometrosView:
         componente, listainclinometros = inclinometromarcados[0]
         idcompo = componente[1]
 
-        estratos = EstratoController.ctrlObtenerEstratos(InclinometrosView.idproyecto, idcompo)  # ajusta al método real de tu controller
+        estratos = EstratoController.ctrObtenerEstratosInstrumentacion(InclinometrosView.idproyecto, idcompo)  # ajusta al método real de tu controller
         if estratos:
-            GraficarEstratos.draw_on_widget(widgets, estratos, 'x')  # ajusta la firma según tu implementación de GraficarEstratos
+            GraficarEstratos.draw_colored_estratos(widgets, estratos, 1, sentido='y') # ajusta la firma según tu implementación de GraficarEstratos
         else:
             mostrar_mensaje("Estratos", "No hay estratos configurados.", "advertencia")
 

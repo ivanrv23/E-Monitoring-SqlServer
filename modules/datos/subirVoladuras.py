@@ -1,7 +1,8 @@
 import re
 import unicodedata
 import pandas as pd
-from datetime import datetime, time
+import numbers
+from datetime import datetime, time, date, timedelta
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QComboBox, QPushButton, QMenu, QTableWidget,
                             QLabel, QLineEdit, QFileDialog, QFormLayout, QDialogButtonBox, QMessageBox, QTreeWidget, QTableView)
 from PySide6.QtUiTools import QUiLoader
@@ -222,6 +223,65 @@ class SubirVoladuras:
         botonAceptar.clicked.connect(procesar_archivo)
         dialogo.exec()
 
+    _FORMATOS_FECHAHORA = [
+        "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y %H:%M",
+        "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M",
+        "%d/%m/%y %H:%M:%S", "%d/%m/%y %H:%M",
+        "%d/%m/%Y %I:%M:%S %p", "%d/%m/%Y %I:%M %p",
+    ]
+    _FORMATOS_FECHA = ["%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%y", "%d.%m.%Y"]
+    _FORMATOS_HORA = ["%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"]
+
+    # Devuelve (date|None, time|None) a partir de CUALQUIER valor de celda de Excel
+    def _aFechaHora(valor):
+        if valor is None:
+            return None, None
+        try:
+            if pd.isna(valor):
+                return None, None
+        except (TypeError, ValueError):
+            pass
+        if isinstance(valor, bool):
+            return None, None
+        if isinstance(valor, datetime):          # incluye pd.Timestamp
+            return valor.date(), valor.time().replace(microsecond=0)
+        if isinstance(valor, date):
+            return valor, None
+        if isinstance(valor, time):
+            return None, valor.replace(microsecond=0)
+        if isinstance(valor, numbers.Real):      # número serial de Excel
+            v = float(valor)
+            if v < 0:
+                return None, None
+            dt = datetime(1899, 12, 30) + timedelta(seconds=round(v * 86400))
+            if v < 1:                            # solo hora (0.5 = 12:00:00)
+                return None, dt.time()
+            return dt.date(), dt.time()
+        # texto
+        s = str(valor).replace("\xa0", " ").strip()
+        if not s:
+            return None, None
+        s = (s.replace("a. m.", "AM").replace("p. m.", "PM")
+               .replace("a.m.", "AM").replace("p.m.", "PM").replace("  ", " "))
+        s = s.split(".")[0] if re.search(r"\d:\d{2}:\d{2}\.\d+", s) else s   # quita fracciones de segundo
+        for fmt in SubirVoladuras._FORMATOS_FECHAHORA:
+            try:
+                dt = datetime.strptime(s, fmt)
+                return dt.date(), dt.time()
+            except ValueError:
+                pass
+        for fmt in SubirVoladuras._FORMATOS_FECHA:
+            try:
+                return datetime.strptime(s, fmt).date(), None
+            except ValueError:
+                pass
+        for fmt in SubirVoladuras._FORMATOS_HORA:
+            try:
+                return None, datetime.strptime(s, fmt).time()
+            except ValueError:
+                pass
+        return None, None
+    
     def _norm(valor):
         if valor is None or (isinstance(valor, float) and pd.isna(valor)):
             return ""
@@ -253,30 +313,27 @@ class SubirVoladuras:
             nombre_corto = file_name.replace("\\", "/").split("/")[-1]
             try:
                 df = pd.read_excel(file_name, header=None, engine='openpyxl')
-                # 1) localizar fila de encabezados (Fecha ... Cota ...)
+                # 1) localizar fila de encabezados: obligatorios Fecha y Hora
                 fila_enc = None
                 col = {}
                 for r in range(min(len(df), 40)):
                     normas = [SubirVoladuras._norm(v) for v in df.iloc[r]]
-                    if "fecha" in normas and any(n.startswith("cota") for n in normas):
+                    if any(n.startswith("fecha") for n in normas) and any(n.startswith("hora") for n in normas):
                         fila_enc = r
                         for idx, n in enumerate(normas):
-                            if n == "fecha":
+                            if n.startswith("fecha") and "fecha" not in col:
                                 col["fecha"] = idx
-                            elif n == "hora":
+                            elif n.startswith("hora") and "hora" not in col:
                                 col["hora"] = idx
-                            elif n.startswith("ubicacion"):
+                            elif n.startswith("ubicacion") and "ubicacion" not in col:
                                 col["ubicacion"] = idx
-                            elif n.startswith("cota"):
+                            elif n.startswith("cota") and "cota" not in col:
                                 col["cota"] = idx
-                            elif n.startswith("observ"):
+                            elif n.startswith("observ") and "observacion" not in col:
                                 col["observacion"] = idx
                         break
                 if fila_enc is None:
-                    erroneos.append(f"{nombre_corto} (no se encontró fila con encabezados Fecha y Cota)")
-                    continue
-                if proyectoid == 0 or not idcomponente:
-                    erroneos.append(f"{nombre_corto} (seleccione un componente)")
+                    erroneos.append(f"{nombre_corto} (no se encontró fila con encabezados Fecha y Hora)")
                     continue
 
                 # 2) nombre (y comentario opcional) que vienen en el Excel
@@ -286,45 +343,53 @@ class SubirVoladuras:
                     continue
                 comentario = SubirVoladuras._valorJuntoA(df, fila_enc, "comentario") or ""
 
-                # 3) leer filas de datos (sin id todavía)
+                # 3) leer filas de datos
                 def celda(row, clave):
                     idx = col.get(clave)
                     return row.iloc[idx] if idx is not None else None
                 filas = []
+                omitidas = []
                 for r in range(fila_enc + 1, len(df)):
                     row = df.iloc[r]
-                    fecha, hora, cota_raw = celda(row, "fecha"), celda(row, "hora"), celda(row, "cota")
-                    if pd.isna(fecha):
+                    fecha_raw, hora_raw, cota_raw = celda(row, "fecha"), celda(row, "hora"), celda(row, "cota")
+                    ubic, obs = celda(row, "ubicacion"), celda(row, "observacion")
+
+                    # fila totalmente vacía -> ignorar
+                    if all(v is None or pd.isna(v) or str(v).strip() == ""
+                           for v in (fecha_raw, hora_raw, cota_raw, ubic, obs)):
                         continue
-                    if isinstance(fecha, (pd.Timestamp, datetime)):
-                        fecha = fecha.strftime('%Y-%m-%d')
-                    elif isinstance(fecha, str):
-                        fecha = MetodosGenerales.validarFormatoFecha(fecha.strip())
-                        if not fecha:
-                            continue
-                    else:
+
+                    # fecha y hora: la hora puede venir en su columna o dentro de la celda de fecha
+                    fecha_d, hora_en_fecha = SubirVoladuras._aFechaHora(fecha_raw)
+                    _, hora_col = SubirVoladuras._aFechaHora(hora_raw)
+                    if fecha_d is None:
+                        omitidas.append(f"fila {r + 1}: fecha no reconocida ({fecha_raw!r})")
                         continue
-                    if isinstance(hora, (pd.Timestamp, datetime)):
-                        hora = hora.time().strftime('%H:%M:%S')
-                    elif isinstance(hora, time):
-                        hora = hora.strftime('%H:%M:%S')
-                    elif isinstance(hora, str):
-                        hora = MetodosGenerales.validarFormatoHora(hora.strip()) or "00:00:00"
-                    else:
-                        hora = "00:00:00"
+                    hora_t = hora_col if hora_col is not None else hora_en_fecha
+                    if hora_t is None:
+                        omitidas.append(f"fila {r + 1}: hora no reconocida ({hora_raw!r})")
+                        continue
+                    fecha = fecha_d.strftime('%Y-%m-%d')
+                    hora = hora_t.strftime('%H:%M:%S')
+
                     if pd.isna(cota_raw) or str(cota_raw).strip() == "":
                         cota = None
                     else:
                         try:
                             cota = float(str(cota_raw).replace(",", ".").strip())
                         except (ValueError, TypeError):
-                            continue   # texto no numérico: se omite la fila
-                    ubic, obs = celda(row, "ubicacion"), celda(row, "observacion")
+                            cota = None   # cota opcional: si no es número, se guarda vacía
+
                     ubic = "" if ubic is None or pd.isna(ubic) else str(ubic).strip()
                     obs = "" if obs is None or pd.isna(obs) else str(obs).strip()
                     filas.append((fecha, hora, ubic, cota, obs))
+
+                if omitidas:
+                    resumen = "; ".join(omitidas[:5]) + (f"; ... (+{len(omitidas) - 5})" if len(omitidas) > 5 else "")
+                    erroneos.append(f"{nombre_corto} ({len(omitidas)} filas omitidas: {resumen})")
                 if not filas:
-                    erroneos.append(f"{nombre_corto} (sin filas válidas: revise fecha y cota)")
+                    if not omitidas:
+                        erroneos.append(f"{nombre_corto} (sin filas válidas: revise fecha y hora)")
                     continue
 
                 # 4) buscar la voladura en la carpeta; si no existe, crearla
@@ -685,7 +750,7 @@ class CargarVoladurasThread(QThread):
             if respuesta:
                 resultado["ok"] = True
                 if erroneos:
-                    resultado["mensaje"] = f"Archivos erróneos: {erroneos}"
+                    resultado["mensaje"] = "Archivos con observaciones: " + " | ".join(erroneos)
                     resultado["color"] = "orange"
                 else:
                     resultado["mensaje"] = "Guardado correctamente."
@@ -705,7 +770,7 @@ class CargarVoladurasThread(QThread):
                     })
                 resultado["equipos_data"] = equipos_data
             elif erroneos:
-                resultado["mensaje"] = f"Error en el formato de los archivos: {erroneos}"
+                resultado["mensaje"] = "Error en el formato de los archivos: " + " | ".join(erroneos)
         except Exception:
             resultado["mensaje"] = "Error al procesar los archivos."
         self.task_finishVoladura.emit(resultado)

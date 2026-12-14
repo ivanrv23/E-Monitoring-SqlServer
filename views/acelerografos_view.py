@@ -13,12 +13,14 @@ from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from utils.shared.guardarImagenReporte import ReporteImage
 from utils.shared.graficareporte import GraficaReporte
 from utils.shared.asistentedevoz import AsistenteVoz
-from modules.acelerografos.graficarArchivos import procesar_graficos_acelerografos
+from modules.acelerografos.graficarArchivos import procesar_aceleraciones_txt, procesar_graficos_acelerografos
 from modules.acelerografos.graficarArchivos import generar_csvs_para_fecha
 from utils.shared.graficarUmbrales import GraficarUmbrales
 from controllers.UmbralController import UmbralController
 from utils.common.alertas import mostrar_mensaje
 from utils.generic.graficarumbralespersonalizados import graficarUmbralesPersonalizado
+from modules.acelerografos.graficarAcelerografos import procesar_grafica_acelerografos, procesar_grafica_eventos
+from modules.acelerografos.graficarAcelerografos import limpiar_widget
 
 class AcelerografosView:
     main = None
@@ -37,7 +39,18 @@ class AcelerografosView:
     horainicial = "00:00:00"
     horafinal = "23:59:59"
     timer_busqueda = None
-    
+    ruta_evento = None             # ruta del evento al que se hizo clic
+    fecha_evento = None 
+    TIPOS_TXT = ("ACE", "AVE", "ADE")
+    UNIDADES_POR_TIPO = {
+        "AMA": [("Magnitud", "magnitud")],
+        "AEV": [("Gravedad (g)", "g"), ("cm/s²", "cm/s²")],
+        "ACE": [("m/s²", "m/s²"), ("cm/s²", "cm/s²"), ("g", "g"), ("mg", "mg")],
+        "AVE": [("m/s", "m/s"), ("cm/s", "cm/s"), ("mm/s", "mm/s")],
+        "ADE": [("m", "m"), ("cm", "cm"), ("mm", "mm")],
+    }
+    UNIDAD_DEFECTO = {"AEV": "cm/s²", "ACE": "cm/s²", "AVE": "cm/s", "ADE": "cm"}
+
     def inicializarVistaAcelerografos(main, proyectoid, proyectoname, fechaini, fechafin):
         AcelerografosView.main = main
         AcelerografosView.idproyecto = proyectoid
@@ -77,15 +90,36 @@ class AcelerografosView:
             # CARGAR COMBO TIPO DE GRÁFICAS
             comboAcelerografos_grafico = main.findChild(QComboBox, "cb_tipo_grafico_acelerografos")
             tiposacelerografo = {
-                "Aceleración (m/s²)": "AAC",
-                "Aceleración (g)": "AAG",
+                "Magnitud de eventos": "AMA",
+                "Aceleración de eventos": "AEV",
+                "Aceleración": "ACE",
                 "Velocidad": "AVE",
                 "Desplazamiento": "ADE",
-                "Magnitud": "AMA"
             }
             for valor, id in tiposacelerografo.items():
                 comboAcelerografos_grafico.addItem(valor, id)
-            comboAcelerografos_grafico.activated.connect(lambda: AcelerografosView.obtenerMostrarAcelerografosMarcados(tree_actual))
+
+            # --- Combo de unidades (si no existe en el .ui, se crea al lado del de tipos) ---
+            combo_unidad = main.findChild(QComboBox, "cb_unidad_acelerografos")
+            if combo_unidad is None:
+                combo_unidad = QComboBox()
+                combo_unidad.setObjectName("cb_unidad_acelerografos")
+                combo_unidad.setMinimumWidth(110)
+                layout_combo = comboAcelerografos_grafico.parentWidget().layout()
+                if layout_combo is not None and hasattr(layout_combo, "insertWidget"):
+                    idx = layout_combo.indexOf(comboAcelerografos_grafico)
+                    if idx >= 0:
+                        layout_combo.insertWidget(idx + 1, combo_unidad)
+                    else:
+                        layout_combo.addWidget(combo_unidad)
+                else:
+                    combo_unidad.setParent(comboAcelerografos_grafico.parentWidget())
+                    combo_unidad.show()
+            AcelerografosView.cargarUnidadesAcelerografos()
+
+            comboAcelerografos_grafico.activated.connect(lambda: AcelerografosView.alCambiarTipoGrafico(tree_actual))
+            combo_unidad.activated.connect(lambda: AcelerografosView.obtenerMostrarAcelerografosMarcados(tree_actual))
+
             # Botones
             widget_grafico = main.findChild(QWidget, "widget_acelerografos")
             btn_refrescar_acelerografos = main.findChild(QPushButton, "btn_refrescar_vista_acelerografos")
@@ -115,8 +149,11 @@ class AcelerografosView:
         tipografica = comboAcelerografos_grafico.currentData()
         idacelerografo, unidadg = None, False
         if tipografica == "AAG":
-            tipografica='AAC'
+            tipografica = 'AAC'
             unidadg = True
+        elif tipografica == "ACE":
+            tipografica = 'AAC'
+            unidadg = (AcelerografosView._unidadActual() == 'g')
         lista = EquiposAcelerografos.obtener_todos_elementos_marcados(tree_actual)
         if lista:
             aceleromarcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
@@ -323,7 +360,40 @@ class AcelerografosView:
             if not pintado and len(aceleromarcados) > 1:
                 AcelerografosView._dibujarUmbralesGenerales(aceleromarcados)
 
+    @staticmethod
+    def _tipoAcelerografo(aceleromarcados):
+        """Devuelve el tipo (MAGNITUD, XML, FTP_API) del último acelerógrafo marcado."""
+        ultimo = None
+        for componente, listaacelero in aceleromarcados:
+            for acelero in listaacelero:
+                ultimo = acelero
+        if ultimo is None:
+            return None
+        info = AcelerografoController.ctrlObtenerInfoAcelerografo(ultimo[1])
+        return info[-1] if info else None
+
+    @staticmethod
+    def _esAcelerografoXML(aceleromarcados):
+        """True si el acelerógrafo que se grafica (el último marcado) es de tipo XML."""
+        return AcelerografosView._tipoAcelerografo(aceleromarcados) == "XML"
+
+    @staticmethod
+    def filtroHorasDisponible():
+        """True si el filtro de horas debe estar activo:
+        tipo ACE/AVE/ADE y el acelerógrafo marcado es XML."""
+        combo = AcelerografosView.main.findChild(QComboBox, "cb_tipo_grafico_acelerografos")
+        if combo is None or combo.currentData() not in AcelerografosView.TIPOS_TXT:
+            return False
+        tree = AcelerografosView.main.findChild(QTreeWidget, "tree_actual_acelerografos")
+        lista = EquiposAcelerografos.obtener_todos_elementos_marcados(tree)
+        if not lista:
+            return False
+        marcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
+        return len(marcados) == 1 and AcelerografosView._esAcelerografoXML(marcados)
+
     def checkProyectoActualAcelerografos(parent_item, column):
+        AcelerografosView.ruta_evento = None
+        AcelerografosView.fecha_evento = None
         treeWidget =  AcelerografosView.main.findChild(QTreeWidget, "tree_actual_acelerografos")
         EquiposAcelerografos.validarMarcadoCheckbox(parent_item, column, treeWidget, lambda: AcelerografosView.obtenerMostrarAcelerografosMarcados(treeWidget))
         
@@ -379,48 +449,106 @@ class AcelerografosView:
         tipografica = comboAcelerografos_grafico.currentData()
         widget_acelerografos = AcelerografosView.main.findChild(QWidget, "widget_acelerografos")
         AcelerografosView.limpiarGraficaAcelerografos()
-        
+
         graficado_exitoso = False
-        
-        if tipografica == "AMA": # Magnitud
-            config = SoftwareConfiguracion.obtenerDataSoftware()
-            filtrado = config[16]
-            if filtrado == 0: # sin fechas
-                datos = AcelerografoController.ctrlObtenerMagnitud(AcelerografosView.idproyecto, aceleromarcados)
-            else:
-                datos = AcelerografoController.ctrlObtenerMagnitudFechas(AcelerografosView.idproyecto, aceleromarcados, AcelerografosView.fechainicial, AcelerografosView.fechafinal)
-            
-            if len(datos) > 0:
-                if filtrado == 0:
-                    procesar_grafica_acelerografos(widget_acelerografos, AcelerografosView.idproyecto, datos)
-                else:
-                    procesar_grafica_acelerografos(widget_acelerografos, AcelerografosView.idproyecto, datos, AcelerografosView.fechainicial, AcelerografosView.fechafinal)
-                graficado_exitoso = True
-                
-        else: # ACELERACION, VELOCIDAD, DESPLAZAMIENTO
-            idacelerografo = None
-            nombre_acelerografo = None
-            unidadg, graficatipo = False, tipografica
-            if tipografica == "AAG":
-                unidadg = True
-                graficatipo = "AAC"
-            
+
+        es_xml = False
+        if tipografica in AcelerografosView.TIPOS_TXT:
+            tipo_equipo = AcelerografosView._tipoAcelerografo(aceleromarcados)
+            # MAGNITUD: Aceleración, Velocidad y Desplazamiento quedan vacías
+            if tipo_equipo == "MAGNITUD":
+                mostrar_mensaje("Acelerógrafos",
+                                "Este acelerógrafo es de tipo Magnitud; use Magnitud de eventos o Aceleración de eventos.",
+                                "advertencia")
+                return   # la gráfica ya se limpió al inicio de la función
+            es_xml = tipo_equipo == "XML"
+
+        if tipografica in AcelerografosView.TIPOS_TXT and not es_xml:
+            idacelerografo, nombre_acelerografo = None, None
             for componente, listaacelero in aceleromarcados:
                 for acelero in listaacelero:
                     idacelerografo = acelero[2]
                     nombre_acelerografo = acelero[0]
+            if idacelerografo:
+                procesar_aceleraciones_txt(
+                    widget_acelerografos, AcelerografosView.idproyecto,
+                    idacelerografo, nombre_acelerografo,
+                    ruta_directa=AcelerografosView.ruta_evento,
+                    tipo=tipografica,
+                    fecha=AcelerografosView.fecha_evento,
+                    unidad=AcelerografosView._unidadActual())
+                graficado_exitoso = True
+
+        elif tipografica in ("AMA", "AEV"):  # Magnitud / Eventos
+            config = SoftwareConfiguracion.obtenerDataSoftware()
+            filtrado = config[16]
+            es_evento = tipografica == "AEV"
+
+            # Tipo del equipo marcado (MAGNITUD, XML o FTP_API)
+            tipos_equipo = set()
+            for componente, listaacelero in aceleromarcados:
+                for acelero in listaacelero:
+                    info = AcelerografoController.ctrlObtenerInfoAcelerografo(acelero[1])
+                    if info:
+                        tipos_equipo.add(info[-1])
+
+            # XML: estas dos gráficas quedan vacías
+            if "XML" in tipos_equipo:
+                mostrar_mensaje("Acelerógrafos", "Este acelerógrafo es de tipo XML; use Aceleración, Velocidad o Desplazamiento.", "advertencia")
+                return   # la gráfica ya se limpió al inicio de la función
+
+            # FTP/API: Magnitud de eventos queda vacía, Aceleración de eventos sí se muestra
+            if "FTP_API" in tipos_equipo and not es_evento:
+                mostrar_mensaje("Acelerógrafos",
+                                "Este acelerógrafo es de tipo FTP/API; use Aceleración de eventos.",
+                                "advertencia")
+                return
+
+            modo_magnitud = es_evento and "MAGNITUD" in tipos_equipo
+
+            if filtrado == 0:  # sin fechas
+                datos = AcelerografoController.ctrlObtenerMagnitud(
+                    AcelerografosView.idproyecto, aceleromarcados, incluir_ejes=es_evento)
+            else:
+                datos = AcelerografoController.ctrlObtenerMagnitudFechas(
+                    AcelerografosView.idproyecto, aceleromarcados,
+                    AcelerografosView.fechainicial, AcelerografosView.fechafinal, incluir_ejes=es_evento)
             
+            print ("Datos", datos)
+
+            if datos and len(datos) > 0:
+                funcion = procesar_grafica_eventos if es_evento else procesar_grafica_acelerografos
+                extra = {'on_click': AcelerografosView.abrirAceleracionDesdeEvento,
+                         'unidad': AcelerografosView._unidadActual() or 'cm/s²',
+                         'modo_magnitud': modo_magnitud} if es_evento else {}
+                if filtrado == 0:
+                    funcion(widget_acelerografos, AcelerografosView.idproyecto, datos, tipo=tipografica, **extra)
+                else:
+                    funcion(widget_acelerografos, AcelerografosView.idproyecto, datos,
+                            AcelerografosView.fechainicial, AcelerografosView.fechafinal,
+                            tipo=tipografica, **extra)
+                graficado_exitoso = True
+                
+        else:  # XML: ACELERACION, VELOCIDAD, DESPLAZAMIENTO (con filtro de horas)
+            idacelerografo = None
+            nombre_acelerografo = None
+            graficatipo = "AAC" if tipografica == "ACE" else tipografica
+            unidadg = (tipografica == "ACE" and AcelerografosView._unidadActual() == "g")
+
+            for componente, listaacelero in aceleromarcados:
+                for acelero in listaacelero:
+                    idacelerografo = acelero[2]
+                    nombre_acelerografo = acelero[0]
+
             if idacelerografo:
                 fechafinal = datetime.strptime(AcelerografosView.acelerografofecha, "%Y-%m-%d")
-                año = fechafinal.year
-                dia_del_anio = fechafinal.timetuple().tm_yday
-                añodia = (año, dia_del_anio)
-                hora_inicio = AcelerografosView.horainicial
-                hora_fin = AcelerografosView.horafinal
-                
-                procesar_graficos_acelerografos(widget_acelerografos, graficatipo, AcelerografosView.idproyecto, 
-                                            idacelerografo, nombre_acelerografo, unidadg, añodia, 
-                                            hora_inicio, hora_fin)
+                añodia = (fechafinal.year, fechafinal.timetuple().tm_yday)
+
+                procesar_graficos_acelerografos(
+                    widget_acelerografos, graficatipo, AcelerografosView.idproyecto,
+                    idacelerografo, nombre_acelerografo, unidadg, añodia,
+                    AcelerografosView.horainicial, AcelerografosView.horafinal,
+                    unidad=AcelerografosView._unidadActual())
                 graficado_exitoso = True
         
         # REPINTAR UMBRALES (igual que inclinómetros)
@@ -457,8 +585,34 @@ class AcelerografosView:
         if AcelerografosView.idproyecto:
             treeWidget =  AcelerografosView.main.findChild(QTreeWidget, "tree_actual_acelerografos")
             AcelerografosView.obtenerMostrarAcelerografosMarcados(treeWidget)
+
+    def cargarUnidadesAcelerografos():
+        combo_tipo = AcelerografosView.main.findChild(QComboBox, "cb_tipo_grafico_acelerografos")
+        combo_unidad = AcelerografosView.main.findChild(QComboBox, "cb_unidad_acelerografos")
+        if combo_tipo is None or combo_unidad is None:
+            return
+        tipo = combo_tipo.currentData()
+        combo_unidad.blockSignals(True)
+        combo_unidad.clear()
+        for etiqueta, valor in AcelerografosView.UNIDADES_POR_TIPO.get(tipo, []):
+            combo_unidad.addItem(etiqueta, valor)
+        idx = combo_unidad.findData(AcelerografosView.UNIDAD_DEFECTO.get(tipo))
+        if idx >= 0:
+            combo_unidad.setCurrentIndex(idx)
+        combo_unidad.setEnabled(combo_unidad.count() > 1)
+        combo_unidad.blockSignals(False)
+
+    def alCambiarTipoGrafico(tree_actual):
+        AcelerografosView.cargarUnidadesAcelerografos()
+        AcelerografosView.obtenerMostrarAcelerografosMarcados(tree_actual)
+
+    def _unidadActual():
+        combo = AcelerografosView.main.findChild(QComboBox, "cb_unidad_acelerografos")
+        return combo.currentData() if combo is not None else None
     
     def reiniciarVistaAcelerografos(main, proyecto_id, proyecto_name):
+        AcelerografosView.ruta_evento = None
+        AcelerografosView.fecha_evento = None
         # reiniciar variables
         AcelerografosView.main = main
         AcelerografosView.idproyecto = proyecto_id
@@ -497,11 +651,26 @@ class AcelerografosView:
                     if respuesta:
                         AcelerografosView.graficarAcelerografosMarcados(aceleromarcados)
     
-    def iniciarAsistenteVozAcelerografos(treeWidget, botonvoz):
-        lista = EquiposAcelerografos.obtener_todos_elementos_marcados(treeWidget)
-        if lista:
-            aceleromarcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
-            if len(aceleromarcados) > 0:
-                botonvoz.setEnabled(False)
-                hilo_asistente = threading.Thread(target=AsistenteVoz.analizarAcelerografos, args=(AcelerografosView.idproyecto, aceleromarcados, AcelerografosView.fechainicial, AcelerografosView.fechafinal, botonvoz))
-                hilo_asistente.start()
+    def abrirAceleracionDesdeEvento(ruta, nombre, fecha=None):
+        ruta = (ruta or "").strip() if isinstance(ruta, str) else ""
+        if not ruta:
+            mostrar_mensaje("Aceleraciones", "Esta lectura no tiene una ruta registrada.", "advertencia")
+            return
+        AcelerografosView.ruta_evento = ruta
+        AcelerografosView.fecha_evento = fecha
+
+        def _ejecutar():
+            combo = AcelerografosView.main.findChild(QComboBox, "cb_tipo_grafico_acelerografos")
+            tipo = combo.currentData()
+            if tipo not in AcelerografosView.TIPOS_TXT:
+                idx = combo.findData("ACE")
+                if idx >= 0:
+                    combo.setCurrentIndex(idx)
+                tipo = "ACE"
+                AcelerografosView.cargarUnidadesAcelerografos()
+            widget = AcelerografosView.main.findChild(QWidget, "widget_acelerografos")
+            AcelerografosView.limpiarGraficaAcelerografos()
+            procesar_aceleraciones_txt(widget, AcelerografosView.idproyecto, None, nombre,
+                                       ruta_directa=ruta, tipo=tipo, fecha=fecha,
+                                       unidad=AcelerografosView._unidadActual())
+        QTimer.singleShot(0, _ejecutar)

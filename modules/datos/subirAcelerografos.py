@@ -1,3 +1,4 @@
+import re
 import pandas as pd
 from openpyxl import load_workbook
 from PySide6.QtUiTools import QUiLoader
@@ -19,6 +20,20 @@ from controllers.ProyectoController import ProyectoController
 from controllers.AcelerografoController import AcelerografoController
 from controllers.InterfazController import InterfazController
 from utils.shared.loading import LoadingView
+
+
+def _norm(s):
+    """Normaliza un texto: quita espacios repetidos/extremos y pasa a minúsculas."""
+    return re.sub(r'\s+', ' ', str(s)).strip().lower()
+
+
+def _num(v):
+    """Convierte a float; si está vacío o no es numérico devuelve 0.0."""
+    try:
+        return 0.0 if pd.isna(v) else float(v)
+    except (ValueError, TypeError):
+        return 0.0
+
 
 # Pintar columna oculta de tabla
 class CustomHeaderView(QHeaderView):
@@ -68,10 +83,19 @@ class SubirAcelerografos:
         else:
             comboAcelerografo.addItem("Sin Acelerógrafos")
             botonGuardarData.setEnabled(False)
+
+        # Columnas: se agregan Eje E-O, Eje N-S, Eje V y Observación
+        tabladata.setColumnCount(8)
+        tabladata.setHorizontalHeaderLabels([
+            "Fecha", "Hora", "Magnitud", "Distancia (Km)",
+            "Eje E-O", "Eje N-S", "Eje V", "Observación"
+        ])
+        tabladata.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         # Configurar el menú contextual en la cabecera
         custom_header = CustomHeaderView(Qt.Horizontal, tabladata)
         tabladata.setHorizontalHeader(custom_header)
         header = tabladata.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
         header.setContextMenuPolicy(Qt.CustomContextMenu)
         def mostrarMenuCabecera(pos):
             menu = QMenu()
@@ -106,15 +130,16 @@ class SubirAcelerografos:
         def registrarDataTipo():
             idacelero = comboAcelerografo.currentData()
             filas = tabladata.rowCount()
+            ncols = tabladata.columnCount()  # 8
             if filas > 0 and proyectoid != 0:
                 data = []
                 estado = False
+                mensaje = ""
                 for row in range(filas):
-                    datosfila = []
-                    datosfila.append(idacelero)
+                    datosfila = [idacelero]
                     fila_valida = True
-                    c = 0
-                    for column in range(tabladata.columnCount()):
+                    vacias = 0
+                    for column in range(ncols):
                         item = tabladata.item(row, column)
                         valor = item.text().strip() if item else ""
                         if valor != "":
@@ -140,7 +165,15 @@ class SubirAcelerografos:
                                     mensaje = "Las distancias deben ser numéricas."
                                     fila_valida = False
                                     break
+                            elif column in (4, 5, 6):
+                                if not MetodosGenerales.validarEsNumero(valor):
+                                    nombre_eje = {4: "E-O", 5: "N-S", 6: "V"}[column]
+                                    mensaje = f"El Eje {nombre_eje} debe ser numérico."
+                                    fila_valida = False
+                                    break
+                            # column == 7 (Observación): texto libre
                         else:
+                            vacias += 1
                             if column == 0:
                                 fila_valida = False
                                 mensaje = "La fecha está vacía."
@@ -152,10 +185,12 @@ class SubirAcelerografos:
                             elif column == 3:
                                 fila_valida = False
                                 mensaje = "La distancia está vacía."
-                            c += 1
+                            elif column in (4, 5, 6):
+                                valor = "0"
+                            # column == 7: queda ""
                         datosfila.append(valor)
-                    if c != 4:
-                        if fila_valida  and len(datosfila) == 5:
+                    if vacias != ncols:  # ignorar filas totalmente vacías
+                        if fila_valida and len(datosfila) == ncols + 1:
                             data.append(datosfila)
                             estado = True
                         else:
@@ -328,6 +363,19 @@ class SubirAcelerografos:
                         else:
                             faltantes.append(key)
 
+                # Ejes (opcionales): se buscan con el encabezado normalizado
+                # para tolerar espacios dobles como en "EJE  1"
+                encabezados_norm = [_norm(c) for c in encabezados_archivo]
+                mapeo_ejes = {
+                    'EjeX': ['eje 1', 'eje e-o', 'eje x'],
+                    'EjeY': ['eje 2', 'eje n-s', 'eje y'],
+                    'EjeZ': ['eje 3', 'eje v', 'eje z'],
+                }
+                for key, variantes in mapeo_ejes.items():
+                    posiciones[key] = next(
+                        (encabezados_norm.index(v) for v in variantes if v in encabezados_norm), None
+                    )
+
                 print(f"Posiciones encontradas: {posiciones}")
                 print(f"Columnas faltantes: {faltantes}")
 
@@ -406,7 +454,13 @@ class SubirAcelerografos:
                         df_dict['observacion'] = df_full.iloc[:, posiciones['Observación']]
                     else:
                         df_dict['observacion'] = ""
-                        
+
+                    for key, nombre in (('EjeX', 'ejex'), ('EjeY', 'ejey'), ('EjeZ', 'ejez')):
+                        if posiciones[key] is not None:
+                            df_dict[nombre] = df_full.iloc[:, posiciones[key]]
+                        else:
+                            df_dict[nombre] = 0
+
                     df = pd.DataFrame(df_dict)
                     print(f"DataFrame creado con {len(df)} filas")
                     
@@ -443,9 +497,10 @@ class SubirAcelerografos:
                             distancia = float(distancia)
                         except (ValueError, TypeError):
                             continue
-                            
+
+                        ejex, ejey, ejez = _num(row['ejex']), _num(row['ejey']), _num(row['ejez'])
                         observa = "" if pd.isna(observacion) else str(observacion).strip()
-                        data.append((idacelerografo, fecha, hora, magnitud, distancia, observa))
+                        data.append((idacelerografo, fecha, hora, magnitud, distancia, ejex, ejey, ejez, observa))
                         filas_procesadas += 1
                         
                     print(f"Filas procesadas: {filas_procesadas}")
@@ -573,6 +628,20 @@ class SubirAcelerografos:
         combo_estado_acel = dialogoAcelerografo.findChild(QComboBox, "combo_estado_acel")
         combo_estado_acel.addItem("Operativo", 1)
         combo_estado_acel.addItem("Inoperativo", 0)
+        combo_tipo = dialogoAcelerografo.findChild(QComboBox, "combo_tipo")
+        combo_tipo.addItem("Magnitud", "MAGNITUD")
+        combo_tipo.addItem("XML", "XML")
+        combo_tipo.addItem("FTP/API", "FTP_API")
+
+        def _al_cambiar_tipo():
+            es_xml = combo_tipo.currentData() == "XML"
+            botonSubirXML.setEnabled(es_xml)
+            nombreXML.setEnabled(es_xml)
+            if not es_xml:
+                nombreXML.clear()
+
+        combo_tipo.currentIndexChanged.connect(_al_cambiar_tipo)
+        _al_cambiar_tipo()
         # cargar data componentes
         componentes = ProyectoController.ctrlObtenerComponentesProyecto(idproyecto)
         if componentes:
@@ -592,6 +661,11 @@ class SubirAcelerografos:
             norte_acelero.setText(str(datapiezo[4]))
             cota_acelero.setText(str(datapiezo[5]))
             combo_estado_acel.setCurrentIndex(combo_estado_acel.findData(datapiezo[6]))
+            # El tipo está en la última columna de la tabla acelerografos
+            tipo_guardado = datapiezo[-1] if len(datapiezo) > 7 else "MAGNITUD"
+            idx_tipo = combo_tipo.findData(tipo_guardado)
+            combo_tipo.setCurrentIndex(idx_tipo if idx_tipo >= 0 else 0)
+        _al_cambiar_tipo()   # fuera del if: deja el estado inicial correcto
         def subirXML():
             # Abrir diálogo para seleccionar archivo
             file_dialog = QFileDialog()
@@ -611,12 +685,13 @@ class SubirAcelerografos:
             estado = combo_estado_acel.currentData()
 
             if nombre != "" and coorx != "" and coory != "" and coorz != "":
-                datos = [nombre, coorx, coory, coorz, estado, idacelero]
+                tipo = combo_tipo.currentData()
+                datos = [nombre, coorx, coory, coorz, estado, tipo, idacelero]
                 data = [componente, nombre, estado, idinstrumento]
                 respuesta = AcelerografoController.ctrlActualizarAcelerografo(datos, data)
 
                 if respuesta:
-                    if archivo_xml:
+                    if archivo_xml and tipo == "XML":
                         carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{idproyecto}/{idacelero}')
                         # Verificar si la carpeta de destino existe, si no, créala
                         if not os.path.exists(carpeta_destino):

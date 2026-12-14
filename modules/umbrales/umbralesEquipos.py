@@ -596,6 +596,8 @@ class UmbralView:
                 medida = "B"
             elif vista == "FP":
                 medida = "Hz"
+            elif vista == "PP":
+                medida = "MPa"
             else:
                 medida = "°C"
             table.setHorizontalHeaderLabels(["Condición", "Color", "Riesgo", f"Rango ({medida})", "Acciones a realizar"])
@@ -643,6 +645,9 @@ class UmbralView:
             elif selected_id == "FP":
                 unimedida = 1
                 medida = "Hz"
+            elif selected_id == "PP":
+                unimedida = 1
+                medida = "MPa"
             else:
                 unimedida = 1
                 medida = "°C"
@@ -1858,6 +1863,7 @@ class UmbralView:
                 "Nivel Freático": "NF",
                 "Nivel Incremental": "NI",
                 "Nivel Acumulado": "NA",
+                "Presión de Poros": "PP",
                 "Frecuencia": "FP",
                 "Temperatura": "TP",
             }
@@ -1868,6 +1874,7 @@ class UmbralView:
                 "Nivel Freático": "NF",
                 "Nivel Incremental": "NI",
                 "Nivel Acumulado": "NA",
+                "Presión de Poros": "PP",
                 "Presión Barométrica": "PB",
                 "Frecuencia": "FP",
                 "Temperatura": "TP",
@@ -3179,8 +3186,11 @@ class UmbralView:
                 medida = "B"
             elif vista == "FP":
                 medida = "Hz"
+            elif vista == "PP":
+                medida = "MPa"
             else:
                 medida = "°C"
+
             table.setHorizontalHeaderLabels(["Condición", "Color", "Riesgo", f"Rango ({medida})", "Acciones a realizar"])
             table.setRowCount(3)
             for row in range(3):
@@ -3227,6 +3237,9 @@ class UmbralView:
                 elif selected_id == "FP":
                     unimedida = 1
                     medida = "Hz"
+                elif selected_id == "PP":
+                    unimedida = 1
+                    medida = "MPa"
                 else:
                     unimedida = 1
                     medida = "°C"

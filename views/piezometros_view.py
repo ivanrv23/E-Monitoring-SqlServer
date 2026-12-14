@@ -36,6 +36,7 @@ class PiezometrosView:
     umbral_general_componente = None
     umbrales_cache = None                # <-- nuevo
     tendencia_activa = None
+    indice_medida_previo = None 
     cuerdafechainicial, cuerdafechafinal = MetodosGenerales.obtenerRangoFechas(365)
     manualfechainicial, manualfechafinal = MetodosGenerales.obtenerRangoFechas(365)
     
@@ -108,6 +109,7 @@ class PiezometrosView:
                 'NF': 'Nivel Freático',
                 'NI': 'Nivel Incremental',
                 'NA': 'Nivel Acumulado',
+                'PP': 'Presión de Poros',
                 'PB': 'Presión Barométrica',
                 'FP': 'Frecuencia',
                 'TP': 'Temperatura',
@@ -115,7 +117,10 @@ class PiezometrosView:
             combo_tipografico = main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
             for key, value in lista_graficos_inclinometros.items():
                 combo_tipografico.addItem(value, key)
-            combo_tipografico.activated.connect(lambda: PiezometrosView.obtenerMostrarEquiposMarcados(tree_actual_piezometros))
+            combo_tipografico.activated.connect(lambda: (
+                PiezometrosView._actualizarComboMedida(),
+                PiezometrosView.obtenerMostrarEquiposMarcados(tree_actual_piezometros)
+            ))            
             # botones
             btnAsistenteVoz = main.findChild(QPushButton, "btn_voz_piezometros")
             btnAsistenteVoz.clicked.connect(lambda: PiezometrosView.iniciarAsistenteVozPiezometros(tree_actual_piezometros, btnAsistenteVoz))
@@ -279,6 +284,30 @@ class PiezometrosView:
             GraficarUmbrales.draw_on_widget(widget_grafico, umbrales, unimedida, 'y', 'color')
             PiezometrosView.umbral_activo_piezometros = True
 
+    @staticmethod
+    def _actualizarComboMedida():
+        """Bloquea la unidad de medida cuando el gráfico es Presión de Poros (MPa)."""
+        combo_medidas = PiezometrosView.main.findChild(QComboBox, "combo_medida_piezometros")
+        combo_tipo = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
+        if combo_medidas is None or combo_tipo is None:
+            return
+
+        if combo_tipo.currentData() == 'PP':
+            if combo_medidas.isEnabled():
+                # Guardar la selección del usuario para restaurarla después
+                PiezometrosView.indice_medida_previo = combo_medidas.currentIndex()
+                idx_metros = combo_medidas.findData(1)
+                combo_medidas.setCurrentIndex(idx_metros if idx_metros >= 0 else 0)
+                combo_medidas.setEnabled(False)
+                combo_medidas.setToolTip("No aplica para Presión de Poros (MPa)")
+        else:
+            if not combo_medidas.isEnabled():
+                combo_medidas.setEnabled(True)
+                combo_medidas.setToolTip("")
+                if PiezometrosView.indice_medida_previo is not None:
+                    combo_medidas.setCurrentIndex(PiezometrosView.indice_medida_previo)
+                PiezometrosView.indice_medida_previo = None
+
     def _calcularUnimedidaUmbral(tipo):
         combo_medidas = PiezometrosView.main.findChild(QComboBox, "combo_medida_piezometros")
         unidad = combo_medidas.currentData()
@@ -286,9 +315,7 @@ class PiezometrosView:
             return 1
         elif tipo in ("NI", "NA"):
             return unidad
-        elif tipo == "PB":
-            return 1
-        elif tipo == "FP":
+        elif tipo in ("PB", "FP", "PP"):
             return 1
         else:
             return 1
@@ -490,6 +517,12 @@ class PiezometrosView:
                 labely = "Nivel Acumulado (cm)"
             else:
                 labely = "Nivel Acumulado (mm)"
+        elif tipografico == 'PP':
+            valor = 13
+            titulo = "Presión de Poros"
+            labely = "Presión de Poros (MPa)"
+            tipomedida = 1   # no es longitud: evita que el combo m/cm/mm escale los ejes
+
         elif tipografico == 'PB':
             valor = 7
             titulo = "Presión Barométrica Piezométrica"
@@ -561,6 +594,12 @@ class PiezometrosView:
                 labely = "Nivel Acumulado (cm)"
             else:
                 labely = "Nivel Acumulado (mm)"
+        elif tipografico == 'PP':
+            valor = 10
+            titulo = "Presión de Poros"
+            labely = "Presión de Poros (MPa)"
+            tipomedida = 1   # no es longitud: evita que el combo m/cm/mm escale los ejes
+
         elif tipografico == 'PB':
             valor = 0
             titulo = ""
@@ -680,7 +719,7 @@ class PiezometrosView:
                     tipoequipo = "Piezometrocuerda"
                     opcion = True
                 elif len(piezomanualesmarcados) > 0:
-                    if tipografico == "NF" or tipografico == "NI" or tipografico == "NA":
+                    if tipografico in ("NF", "NI", "NA", "PP"):
                         opcion = True
                         tipoequipo = "Piezometromanual"
                 elif len(terrenosmarcados) > 0:
@@ -718,6 +757,9 @@ class PiezometrosView:
                     elif tipografico == 'NA':
                         indexcuerda = 10
                         indexmanual = 7
+                    elif tipografico == 'PP':
+                        indexcuerda = 13
+                        indexmanual = 10
                     elif tipografico == 'PB':
                         indexcuerda = 7
                         indexmanual = 0

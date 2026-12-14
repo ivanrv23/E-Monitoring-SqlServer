@@ -2245,7 +2245,7 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
             intervalo_dias = total_dias / 10
 
     config = SoftwareConfiguracion.obtenerDataSoftware()
-    SUAVIZADO_ESTADO = True if config[20] == 1 else False
+    SUAVIZADO_ESTADO = True if (config[20] == 1 or tipo == 'PP') else False
     titulozise, ejezise, etiquesize, leyendazise, cotasize = config[0], config[1], config[2], config[3], config[4]
     mostrarcota, vertices, lineatenden, grosortenden, colortenden = config[5], config[6], config[7], config[8], config[9]
     fuente, grosorlinea, grosorvertice, decimales = config[10], config[12], config[13], config[14]
