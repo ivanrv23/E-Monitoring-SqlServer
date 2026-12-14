@@ -15,7 +15,7 @@ from controllers.AcelerografoController import AcelerografoController
 from matplotlib.transforms import Bbox
 from utils.shared.graficaDesplazamientoVelocidad import construir_leyenda_flujo, configurar_evento_leyenda_flujo
 from PySide6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel)
-
+from utils.shared.graficaDesplazamientoVelocidad import (actualizar_leyenda_flujo, procesar_click_leyenda)
 
 def limpiar_widget(widget):
     # Configurar el layout y limpiar el anterior
@@ -47,8 +47,43 @@ def limpiar_widget(widget):
     
     # limpiar memoria
     gc.collect()
+
+ALERTAS_DEFECTO = [
+    ('Alerta 1 (M>7 y dentro 200 Km)', 'red'),
+    ('Alerta 2 (M>6 y dentro 200 Km)', 'orange'),
+    ('Alerta 3 (M>5 y dentro 100 Km)', 'green'),
+    ('Sin Alerta (M<5 o mayor 200 Km)', 'gray'),
+]
+
+def _colores_alerta(umbrales, magnitudes, distancias):
+    colores = []
+    for magni, dista in zip(magnitudes, distancias):
+        color = "gray"
+        if umbrales:
+            for u in umbrales:
+                if magni > u[7] and dista < u[6]:
+                    color = u[4]
+                    break
+        else:
+            if magni > 7 and dista < 100:
+                color = "red"
+            elif magni > 6 and dista < 200:
+                color = "orange"
+            elif magni > 5 and dista < 200:
+                color = "green"
+        colores.append(color)
+    return colores
+
+def _handles_alerta(umbrales):
+    if umbrales and len(umbrales) < 4:
+        items = [(f'{u[3]} (M>{u[7]} y dentro {u[6]} Km)', u[4]) for u in umbrales]
+        items.append((f'Sin Alerta (M<{umbrales[0][7]} o mayor {umbrales[-1][6]} Km)', 'gray'))
+    else:
+        items = ALERTAS_DEFECTO
+    return [plt.Line2D([0], [0], marker='o', color='w', label=txt,
+                       markerfacecolor=col, markersize=10) for txt, col in items]
     
-def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, fecha_fin=None):
+def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, fecha_fin=None, tipo="AMA"):
     avisolabels = False
     # Convertir data a DataFrame
     df = pd.DataFrame(data, columns=['id_componente', 'nombre_acelerografo', 'fecha_hora', 'magnitud', 'distancia'])
@@ -67,7 +102,7 @@ def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, 
     
     # Ajustar limites de gráficas eje y
     ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = 0, 0, 0, 0, 0
-    dataeje = ConfiguracionController.ctrlObtenerConfiguracionEje(idproyecto, "ACELEROGRAFOS", "AMA")
+    dataeje = ConfiguracionController.ctrlObtenerConfiguracionEje(idproyecto, "ACELEROGRAFOS", tipo)
     if dataeje:
         ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = dataeje[4], dataeje[5], dataeje[6], dataeje[7], dataeje[8]
     total_dias = (fecha_fin - fecha_inicio).days
@@ -142,7 +177,9 @@ def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, 
         puntos_por_componente.append((proxy, scatter_obj, len(datos)))
     # Configuración de ejes y etiquetas
     
-    ax.set_title('Magnitud de Acelerógrafos', fontsize=titulozise)
+    nombres_est = ", ".join(dict.fromkeys(df['nombre_acelerografo'].astype(str)))
+    titulo = 'Eventos de Acelerógrafos' if tipo == "AEV" else 'Magnitud de Acelerógrafos'
+    ax.set_title(f'{titulo}: {nombres_est}', fontsize=titulozise)
     ax.set_xlabel('Fecha', fontsize=ejezise)
     ax.set_ylabel('Magnitud', fontsize=ejezise)
     ax.xaxis.set_major_formatter(DateFormatter('%d/%m/%Y'))
@@ -206,6 +243,7 @@ def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, 
     # NUEVO: dibuja la leyenda de niveles de alerta (fija) + la leyenda de
     # acelerógrafos clickeable con Total/Activas/Ocultas, y ajusta márgenes.
     # =====================================================================
+            
     def actualizar_leyenda():
         try:
             actualizar_contador_puntos()
@@ -251,6 +289,7 @@ def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, 
                                         bbox_to_anchor=(0.5, offset_alerta), ncol=4,
                                         frameon=False, fontsize=leyendazise)
             ax.add_artist(leyenda_alerta)
+            ax.legend_ = None              # evita dibujarla por duplicado (texto más negro)
             ax._leyenda_alerta = leyenda_alerta
 
             canvas.draw()
@@ -339,6 +378,201 @@ def procesar_grafica_acelerografos(widget, idproyecto, data, fecha_inicio=None, 
     canvas.mpl_connect('resize_event', on_resize)
     canvas.mpl_connect('button_press_event', on_click)
 
+    actualizar_leyenda()
+    canvas.draw_idle()
+    plt.close(figure)
+    if avisolabels:
+        mostrar_mensaje("Ejes", "No se aplicó la configuración de ejes.", "advertencia")
+
+
+def procesar_grafica_eventos(widget, idproyecto, data, fecha_inicio=None, fecha_fin=None,
+                             tipo="AEV", on_click=None, unidad="cm/s²", modo_magnitud=False):
+    avisolabels = False
+    callback_click = on_click
+    en_g = (unidad == "g")
+    factor = 1.0 / 980.665 if en_g else 1.0
+    sufijo = "g" if en_g else "cm/s²"
+    df = pd.DataFrame(data, columns=['id_componente', 'nombre_acelerografo', 'fecha_hora',
+                                     'magnitud', 'distancia', 'ejex', 'ejey', 'ejez', 'ruta'])
+    df['fecha_hora'] = pd.to_datetime(df['fecha_hora'])
+
+    fecha_inicio = df['fecha_hora'].min() if fecha_inicio is None else pd.to_datetime(fecha_inicio)
+    fecha_fin = df['fecha_hora'].max() if fecha_fin is None else pd.to_datetime(fecha_fin)
+
+    # Configuración de ejes guardada
+    ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = 0, 0, 0, 0, 0
+    dataeje = ConfiguracionController.ctrlObtenerConfiguracionEje(idproyecto, "ACELEROGRAFOS", tipo)
+    if dataeje and not en_g:
+        ejeymin, ejeymax, ejeyprin, ejeysecu, intervalo_dias = dataeje[4], dataeje[5], dataeje[6], dataeje[7], dataeje[8]
+    
+    total_dias = max((fecha_fin - fecha_inicio).days, 1)
+    if intervalo_dias == 0:
+        intervalo_dias = total_dias / 10
+
+    limpiar_widget(widget)
+    config = SoftwareConfiguracion.obtenerDataSoftware()
+    titulozise, ejezise, etiquesize, leyendazise, fuente = config[0], config[1], config[2], config[3], config[10]
+    decimales = config[14]
+
+    dpi = widget.logicalDpiX()
+    fig_width = max(widget.width() / dpi, 6)
+    fig_height = max(widget.height() / dpi, 4)
+    plt.rcParams['font.family'] = fuente   # antes de plt.subplots(3, 1, ...)
+    figure, axes = plt.subplots(3, 1, sharex=True, figsize=(fig_width, fig_height))
+    ax_x, ax_y, ax_z = axes
+    canvas = FigureCanvas(figure)
+    plt.rcParams['font.family'] = fuente
+    layout = widget.layout()
+    layout.addWidget(canvas)
+    toolbar_layout = QHBoxLayout()
+    widget.toolbar = CustomToolbar(canvas, widget)
+    toolbar_layout.addWidget(widget.toolbar)
+    label_total_puntos = QLabel("Total: 0")
+    label_total_puntos.setStyleSheet("font-size: 12px; margin-left: 8px; font-weight: bold; color: #333;")
+    toolbar_layout.addWidget(label_total_puntos)
+    widget.label_total_puntos = label_total_puntos
+    layout.addLayout(toolbar_layout)
+
+    # --- Una serie (color) por estación, en los 3 paneles ---
+    paleta = plt.cm.tab10.colors
+    lineas_principales = []
+    puntos_por_componente = []
+    estaciones = df.groupby(['id_componente', 'nombre_acelerografo'], sort=False)
+    umbrales_leyenda = None
+    for i, ((idcompo, nombre), datos) in enumerate(estaciones):
+        color = paleta[i % len(paleta)]
+        color_puntos = color
+        if modo_magnitud:
+            umbrales = AcelerografoController.ctrlObtenerUmbralesAcelerografoComponente(
+                idproyecto, idcompo, "AMA")
+            umbrales_leyenda = umbrales or umbrales_leyenda
+            color_puntos = _colores_alerta(umbrales, datos['magnitud'], datos['distancia'])
+        scatters = []
+        rutas_est = datos['ruta'].tolist()
+        fechas_est = datos['fecha_hora'].tolist()
+        for ax, col in ((ax_x, 'ejex'), (ax_y, 'ejey'), (ax_z, 'ejez')):
+            sc = ax.scatter(datos['fecha_hora'], datos[col] * factor, color=color_puntos,
+                            s=25, alpha=0.85, label='_nolegend_', picker=5)
+            sc._rutas = rutas_est
+            sc._fechas = fechas_est
+            sc._nombre = str(nombre)
+            scatters.append(sc)
+        proxy, = ax_z.plot([], [], linestyle='none', marker='o',
+                           color='dimgray' if modo_magnitud else color,
+                           label=str(nombre), alpha=0)
+        proxy._asociados = scatters
+        lineas_principales.append(proxy)
+        puntos_por_componente.append((proxy, scatters[0], len(datos)))
+
+    # --- Títulos y etiquetas ---
+    nombre_grafica = 'Aceleraciones' if tipo == "ACE" else 'Aceleración de Eventos'
+    nombres_est = ", ".join(dict.fromkeys(df['nombre_acelerografo'].astype(str)))
+    figure.suptitle(f'{nombre_grafica}: {nombres_est}', fontsize=titulozise)
+    ax_x.set_ylabel(f'E-O ({sufijo})', fontsize=ejezise)
+    ax_y.set_ylabel(f'N-S ({sufijo})', fontsize=ejezise)
+    ax_z.set_xlabel('Fecha', fontsize=ejezise)
+    ax_z.set_ylabel(f'V ({sufijo})', fontsize=ejezise)
+
+    for ax in axes:
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda val, pos: '{:.{}f}'.format(val, decimales)))
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+        plt.setp(ax.get_yticklabels(), fontsize=etiquesize)
+    ax_z.xaxis.set_major_formatter(DateFormatter('%d/%m/%Y'))
+
+    # --- Ticks del eje X (compartido) ---
+    num_etiquetas = math.ceil(total_dias / intervalo_dias) + 1
+    if num_etiquetas > 200:
+        avisolabels = True
+        num_etiquetas = 11
+    intervalo_real = total_dias / (num_etiquetas - 1)
+    etiquetas = [fecha_inicio + timedelta(days=i * intervalo_real) for i in range(num_etiquetas)]
+    etiquetas[-1] = fecha_fin
+    ax_z.set_xticks(etiquetas)
+    ax_z.set_xlim([etiquetas[0], etiquetas[-1]])
+    plt.setp(ax_z.get_xticklabels(), rotation=90, ha="center", fontsize=etiquesize)
+
+    # --- Eje Y configurado (si existe) se aplica a los 3 paneles ---
+    if ejeymin != 0 or ejeymax != 0:
+        maxejey = ejeymax + 0.0001
+        for ax in axes:
+            ax.set_ylim(ejeymin, ejeymax)
+            if ejeyprin > 0:
+                ticks = np.arange(ejeymin, maxejey, ejeyprin)
+                if 1 < len(ticks) < 100:
+                    ax.set_yticks(ticks)
+                else:
+                    avisolabels = True
+            if ejeysecu > 0:
+                ticks_sec = np.arange(ejeymin, maxejey, ejeysecu)
+                if 1 < len(ticks_sec) < 200:
+                    for t in ticks_sec:
+                        ax.axhline(y=t, color='gray', linestyle='--', linewidth=0.5)
+                else:
+                    avisolabels = True
+
+    # --- Leyenda: solo niveles de alerta (sin leyenda de acelerógrafo) ---
+    def actualizar_contador_puntos():
+        total = sum(c for proxy, sc, c in puntos_por_componente if proxy.get_visible())
+        widget.label_total_puntos.setText(f"Total: {total}")
+
+    def actualizar_leyenda():
+        actualizar_contador_puntos()
+        try:
+            # Borrar la leyenda anterior para no superponer textos
+            previa = getattr(ax_z, '_leyenda_alerta', None)
+            if previa is not None:
+                previa.remove()
+                ax_z._leyenda_alerta = None
+
+            if not modo_magnitud:
+                figure.subplots_adjust(left=0.08, right=0.95, top=0.92, bottom=0.18, hspace=0.35)
+                canvas.draw_idle()
+                return
+
+            # Espacio inferior para: etiquetas de fecha + "Fecha" + leyenda
+            figure.subplots_adjust(left=0.08, right=0.95, top=0.92, bottom=0.24, hspace=0.35)
+            canvas.draw()
+            renderer = canvas.get_renderer()
+            inv = ax_z.transAxes.inverted()
+            xl_bottom = ax_z.xaxis.label.get_window_extent(renderer).transformed(inv).y0
+
+            leg = ax_z.legend(handles=_handles_alerta(umbrales_leyenda),
+                              loc='upper center',
+                              bbox_to_anchor=(0.5, xl_bottom - 0.03),
+                              ncol=4, frameon=False, fontsize=leyendazise)
+            ax_z._leyenda_alerta = leg
+            canvas.draw_idle()
+        except Exception:
+            pass
+
+    canvas.mpl_connect('resize_event', lambda e: actualizar_leyenda())
+
+    def on_click_punto(event):
+        if event.button != 1 or event.inaxes is None or not callback_click:
+            return
+        if getattr(widget.toolbar, 'mode', ''):      # zoom/pan activo: no abrir
+            return
+        mejor = None
+        for proxy in lineas_principales:
+            if not proxy.get_visible():
+                continue
+            for sc in proxy._asociados:
+                if sc.axes is not event.inaxes:
+                    continue
+                offs = sc.get_offsets()
+                if len(offs) == 0:
+                    continue
+                pts = sc.axes.transData.transform(offs)
+                d = np.hypot(pts[:, 0] - event.x, pts[:, 1] - event.y)
+                i = int(np.nanargmin(d))
+                if d[i] <= 10 and (mejor is None or d[i] < mejor[0]):
+                    mejor = (d[i], sc._rutas[i], sc._nombre, sc._fechas[i])
+        print(">>> punto cercano:", mejor)
+        if mejor:
+            callback_click(mejor[1], mejor[2], mejor[3]) 
+
+    canvas.mpl_connect('button_press_event', on_click_punto)
+        
     actualizar_leyenda()
     canvas.draw_idle()
     plt.close(figure)

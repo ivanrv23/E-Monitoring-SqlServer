@@ -571,8 +571,13 @@ class DatosModel:
         params = [idzona] + acelerografos
         sql = f"""SELECT it.tipo_equipo, a.nombre_acelerografo, ad.fecha_detalle, ROUND(ad.magnitud_detalle, {decimales}) AS magnitud_detalle,
             ROUND(ad.distancia_detalle, {decimales}) AS distancia_detalle,
-            ROUND(a.este_acelerografo, {decimales}) AS este_acelerografo, ROUND(a.norte_acelerografo, {decimales}) AS norte_acelerografo,
-            ROUND(a.elevacion_acelerografo, {decimales}) AS elevacion_acelerografo, ad.observacion_detalle, 
+            ROUND(ad.ejex_detalle, {decimales}) AS ejex_detalle,
+            ROUND(ad.ejey_detalle, {decimales}) AS ejey_detalle,
+            ROUND(ad.ejez_detalle, {decimales}) AS ejez_detalle,            
+            ROUND(a.este_acelerografo, {decimales}) AS este_acelerografo, 
+            ROUND(a.norte_acelerografo, {decimales}) AS norte_acelerografo,
+            ROUND(a.elevacion_acelerografo, {decimales}) AS elevacion_acelerografo, ISNULL(ad.observacion_detalle, '') AS observacion_detalle,
+            -- ad.ruta_detalle,
             CASE
                 WHEN ad.estado_detalle = 1 THEN 'Activo'
                 ELSE 'Omitido'
@@ -594,6 +599,7 @@ class DatosModel:
             return None
         finally:
             if conn: conn.close()
+
     
     @staticmethod
     def mdlObtenerSondajestdr(proyecto_id, idzona, sondajestdr, decimales):
@@ -1793,7 +1799,8 @@ class DatosModel:
     def mdlDataExportarAcelerografo(idproyecto, idcomponente, idinstrumento, fechaini, fechafin):
         conn = None
         sql = f"""SELECT FORMAT(d.fecha_detalle, 'dd/MM/yyyy') AS fecha, CAST(d.fecha_detalle AS TIME) AS hora,
-        d.magnitud_detalle, d.distancia_detalle, d.observacion_detalle
+        d.magnitud_detalle, d.distancia_detalle, d.ejex_detalle, d.ejey_detalle, d.ejez_detalle,
+        d.observacion_detalle
         FROM acelerografo_detalle{idproyecto} d INNER JOIN instrumentacion AS it ON it.id_equipo = d.id_acelerografo
         INNER JOIN componentes AS co ON co.id_componente = it.id_componente
         WHERE co.id_componente = ? AND it.id_instrumentacion = ? AND d.fecha_detalle BETWEEN ? AND ?

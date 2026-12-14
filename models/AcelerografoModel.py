@@ -48,16 +48,17 @@ class AcelerografoModel:
                 conn.close()
     
     @staticmethod
-    def mdlObtenerMagnitud(tabla, idcomponente, acelerografos):
+    def mdlObtenerMagnitud(tabla, idcomponente, acelerografos, incluir_ejes=False):
         placeholders = ', '.join(['?' for _ in acelerografos])
         params = [idcomponente] + acelerografos
         conn = None
-        # T-SQL: Se mantiene igual, compatible ANSI.
-        sql = f"""SELECT c.id_componente, a.nombre_acelerografo, d.fecha_detalle, d.magnitud_detalle, d.distancia_detalle
+        cols_ejes = ", d.ejex_detalle, d.ejey_detalle, d.ejez_detalle, d.ruta_detalle" if incluir_ejes else ""
+        sql = f"""SELECT c.id_componente, a.nombre_acelerografo, d.fecha_detalle, d.magnitud_detalle, d.distancia_detalle{cols_ejes}
         FROM acelerografos AS a INNER JOIN {tabla} AS d ON a.id_acelerografo = d.id_acelerografo 
         INNER JOIN instrumentacion t ON a.id_acelerografo = t.id_equipo
         INNER JOIN componentes c ON t.id_componente = c.id_componente
         WHERE c.id_componente = ? AND t.id_instrumentacion IN ({placeholders})
+          AND d.estado_detalle = 1
         ORDER BY a.nombre_acelerografo ASC, d.fecha_detalle ASC;"""
         try:
             conn = Connection.connectionDB()
@@ -74,15 +75,16 @@ class AcelerografoModel:
                 conn.close()
     
     @staticmethod
-    def mdlObtenerMagnitudFechas(tabla, idcomponente, acelerografos, fechaini, fechafin):
+    def mdlObtenerMagnitudFechas(tabla, idcomponente, acelerografos, fechaini, fechafin, incluir_ejes=False):
         placeholders = ', '.join(['?' for _ in acelerografos])
         params = [idcomponente] + acelerografos + [fechaini] + [fechafin]
         conn = None
-        sql = f"""SELECT c.id_componente, a.nombre_acelerografo, d.fecha_detalle, d.magnitud_detalle, d.distancia_detalle
+        cols_ejes = ", d.ejex_detalle, d.ejey_detalle, d.ejez_detalle, d.ruta_detalle" if incluir_ejes else ""
+        sql = f"""SELECT c.id_componente, a.nombre_acelerografo, d.fecha_detalle, d.magnitud_detalle, d.distancia_detalle{cols_ejes}
         FROM acelerografos AS a INNER JOIN {tabla} AS d ON a.id_acelerografo = d.id_acelerografo 
         INNER JOIN instrumentacion t ON a.id_acelerografo = t.id_equipo
         INNER JOIN componentes c ON t.id_componente = c.id_componente
-        WHERE c.id_componente = ? AND t.id_instrumentacion IN ({placeholders}) AND d.fecha_detalle BETWEEN ? AND ?
+        WHERE c.id_componente = ? AND t.id_instrumentacion IN ({placeholders}) AND d.fecha_detalle BETWEEN ? AND ? AND d.estado_detalle = 1
         ORDER BY a.nombre_acelerografo ASC, d.fecha_detalle ASC;"""
         try:
             conn = Connection.connectionDB()
@@ -99,31 +101,31 @@ class AcelerografoModel:
     
     @staticmethod
     def mdlActualizarLecturaAcelerografo(tabla, datos, idproyecto, username, nombres):
-        # T-SQL: UPDATE estándar
-        sql_insert = f"""UPDATE {tabla} SET fecha_detalle = ?, magnitud_detalle = ?, distancia_detalle = ?, observacion_detalle = ?, estado_detalle = ? WHERE id_detalle = ?;"""
+        # datos: [fecha, magnitud, distancia, ejex, ejey, ejez, observacion, estado, id_detalle]
+        sql_update = f"""UPDATE {tabla} SET fecha_detalle = ?, magnitud_detalle = ?, distancia_detalle = ?,
+                        ejex_detalle = ?, ejey_detalle = ?, ejez_detalle = ?,
+                        observacion_detalle = ?, estado_detalle = ? WHERE id_detalle = ?;"""
         conn = None
         try:
             conn = Connection.connectionDB()
             cur = conn.cursor()
-            estado_texto = datos[4]
-            estado_valor = 1 if estado_texto == "Activo" else 0
-            data_final = list(datos[:4]) + [estado_valor, datos[5]]
+            estado_valor = 1 if datos[7] == "Activo" else 0
+            data_final = list(datos[:7]) + [estado_valor, datos[8]]
             # guardar en historial
-            query_select = f"""SELECT fecha_detalle, magnitud_detalle, distancia_detalle, observacion_detalle, estado_detalle, id_detalle FROM {tabla} WHERE id_detalle = ?;"""
-            cur.execute(query_select, (datos[5],))
+            query_select = f"""SELECT fecha_detalle, magnitud_detalle, distancia_detalle, ejex_detalle, ejey_detalle,
+                            ejez_detalle, observacion_detalle, estado_detalle, id_detalle FROM {tabla} WHERE id_detalle = ?;"""
+            cur.execute(query_select, (datos[8],))
             row = cur.fetchone()
             datos_anteriores = tuple(row) if row else None
-            
+
             if datos_anteriores:
                 fecha_cambio = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                accion = "update"
                 cambios = f"Antiguos: {datos_anteriores}, Nuevos: {datos}"
                 query_historial = """INSERT INTO historial (idproyecto, fecha, accion, tabla, cambios, usuario, nombres)
                 VALUES (?, ?, ?, ?, ?, ?, ?);"""
-                cur.execute(query_historial, (idproyecto, fecha_cambio, accion, tabla, cambios, username, nombres))
-            
-            # actualizar
-            cur.execute(sql_insert, data_final)
+                cur.execute(query_historial, (idproyecto, fecha_cambio, "update", tabla, cambios, username, nombres))
+
+            cur.execute(sql_update, data_final)
             conn.commit()
             return True
         except Exception as e:
@@ -132,7 +134,7 @@ class AcelerografoModel:
         finally:
             if conn:
                 conn.close()
-    
+
     @staticmethod
     def mdlCambiarEstadoLecturaAcelerografo(tabla, iddetalle):
         # Alterna el estado: si está en 1 (Activo) pasa a 0 (Omitido) y viceversa
@@ -260,8 +262,8 @@ class AcelerografoModel:
             
             # Insertar el nuevo acelerógrafo
             sql_insert = """INSERT INTO acelerografos (id_proyecto, nombre_acelerografo, este_acelerografo, norte_acelerografo,
-            elevacion_acelerografo, estado_acelerografo) OUTPUT INSERTED.id_acelerografo VALUES (?, ?, ?, ?, ?, ?);"""
-            cur.execute(sql_insert, (proyecto_id, datos[0], datos[1], datos[2], datos[3], datos[5]))
+            elevacion_acelerografo, estado_acelerografo, tipo_acelerografo) OUTPUT INSERTED.id_acelerografo VALUES (?, ?, ?, ?, ?, ?, ?);"""
+            cur.execute(sql_insert, (proyecto_id, datos[0], datos[1], datos[2], datos[3], datos[5], datos[6]))
             acelerografo_id = cur.fetchone()[0]
             # Insertar en la tabla instrumentacion
             sql_insert_instrumentacion = """INSERT INTO instrumentacion (id_componente, tipo_equipo, nombre_equipo, id_equipo,
@@ -327,9 +329,6 @@ class AcelerografoModel:
     @staticmethod
     def mdlRegistrarDataAcelerografo(proyectoID, datos):
         tabla = f'acelerografo_detalle{proyectoID}'
-        # T-SQL: Sintaxis CREATE TABLE. 
-        # NOTA: Usamos FLOAT en lugar de NUMERIC para asegurar compatibilidad con cálculos numéricos de Python sin Decimal.
-        # NOTA: IDENTITY(1,1) reemplaza AUTOINCREMENT.
         crear_tabla_sql = f"""
         IF OBJECT_ID('dbo.{tabla}', 'U') IS NULL
         BEGIN
@@ -339,59 +338,52 @@ class AcelerografoModel:
                 fecha_detalle DATETIME2(0) NOT NULL,
                 magnitud_detalle FLOAT NOT NULL,
                 distancia_detalle FLOAT NOT NULL,
+                ejex_detalle FLOAT NOT NULL DEFAULT 0,
+                ejey_detalle FLOAT NOT NULL DEFAULT 0,
+                ejez_detalle FLOAT NOT NULL DEFAULT 0,
                 observacion_detalle VARCHAR(MAX),
+                ruta_detalle VARCHAR(500) NULL,
                 estado_detalle INT NOT NULL DEFAULT 1
             );
         END
         """
+        sql_batch = f"""INSERT INTO {tabla} (id_acelerografo, fecha_detalle, magnitud_detalle, distancia_detalle,
+                        ejex_detalle, ejey_detalle, ejez_detalle, observacion_detalle)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?);"""
         conn = None
         try:
             conn = Connection.connectionDB()
             cursor = conn.cursor()
-            # PRAGMAS de SQLite eliminados porque no existen en SQL Server
             cursor.execute(crear_tabla_sql)
-            
-            # Lógica de negocio
+
             idacelero = datos[0][0]
-            
-            # Optimización: Consultar solo las fechas necesarias o usar un índice en SQL Server
             sql_check = f"SELECT fecha_detalle FROM {tabla} WHERE id_acelerografo = ?;"
             cursor.execute(sql_check, (idacelero,))
-            # Convertimos a set para búsqueda rápida, asegurando que row[0] sea string
             existen_acelero = set([str(row[0]) for row in cursor.fetchall()])
-            
-            lote_registros = []
-            contador = 0
-            
-            for fila in datos:
-                # fila: [id_acelerografo, fecha, hora, magnitud, distancia]
-                if len(fila) < 5 or not fila[3] or not fila[4]:
-                    continue
-                
-                fecha_original = str(fila[1])
-                hora_original = str(fila[2])
-                fecha_hora_nueva = fecha_original + " " + hora_original
-                
-                if fecha_hora_nueva not in existen_acelero:
 
-                    observacion = fila[5] if len(fila) > 5 else None
-                    # En T-SQL no insertamos el ID autoincremental
-                    datito = (fila[0], fecha_hora_nueva, fila[3], fila[4], observacion)
-                    lote_registros.append(datito)
-                    contador += 1
-                
-                if contador % 1000 == 0 and lote_registros:
-                    # SQL Server soporta inserts múltiples, pyodbc executemany es eficiente
-                    sql_batch = f"""INSERT INTO {tabla} (id_acelerografo, fecha_detalle, magnitud_detalle, distancia_detalle, observacion_detalle)
-                                       VALUES (?, ?, ?, ?, ?);"""
+            lote_registros = []
+            for fila in datos:
+                # fila: [id, fecha, hora, magnitud, distancia, ejex, ejey, ejez, observacion]
+                if len(fila) < 9 or fila[3] in (None, "") or fila[4] in (None, ""):
+                    continue
+
+                fecha_hora_nueva = str(fila[1]) + " " + str(fila[2])
+                if fecha_hora_nueva not in existen_acelero:
+                    lote_registros.append((
+                        fila[0], fecha_hora_nueva,
+                        float(fila[3]), float(fila[4]),
+                        float(fila[5] or 0), float(fila[6] or 0), float(fila[7] or 0),
+                        fila[8] if fila[8] else None
+                    ))
+                    existen_acelero.add(fecha_hora_nueva)
+
+                if len(lote_registros) >= 1000:
                     cursor.executemany(sql_batch, lote_registros)
                     lote_registros = []
-            
+
             if lote_registros:
-                sql_batch = f"""INSERT INTO {tabla} (id_acelerografo, fecha_detalle, magnitud_detalle, distancia_detalle, observacion_detalle)
-                                   VALUES (?, ?, ?, ?, ?);"""
                 cursor.executemany(sql_batch, lote_registros)
-            
+
             conn.commit()
             return True
         except Exception as e:
@@ -509,7 +501,7 @@ class AcelerografoModel:
     @staticmethod
     def mdlActualizarAcelerografo(datos, data):
         query = """UPDATE acelerografos SET nombre_acelerografo = ?, este_acelerografo = ?, norte_acelerografo = ?,
-        elevacion_acelerografo = ?, estado_acelerografo = ? WHERE id_acelerografo  = ?;"""
+        elevacion_acelerografo = ?, estado_acelerografo = ?, tipo_acelerografo = ? WHERE id_acelerografo  = ?;"""
         conn = None
         try:
             conn = Connection.connectionDB()
@@ -637,3 +629,98 @@ class AcelerografoModel:
         finally:
             if conn:
                 conn.close()
+
+    @staticmethod
+    def mdlObtenerRutaLecturaAcelerografo(tablasql, iddetalle):
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(f"SELECT ruta_detalle FROM {tablasql} WHERE id_detalle = ?;", (iddetalle,))
+            row = cur.fetchone()
+            return row[0] if row and row[0] else ""
+        except Exception as e:
+            print("Error al obtener ruta acelerografo:", e)
+            return ""
+        finally:
+            if conn: conn.close()
+
+    @staticmethod
+    def mdlActualizarRutaLecturaAcelerografo(tablasql, iddetalle, ruta):
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(f"UPDATE {tablasql} SET ruta_detalle = ? WHERE id_detalle = ?;",
+                        (ruta if ruta else None, iddetalle))
+            conn.commit()
+            return True
+        except Exception as e:
+            print("Error al actualizar ruta acelerografo:", e)
+            if conn: conn.rollback()
+            return False
+        finally:
+            if conn: conn.close()
+
+    @staticmethod
+    def mdlObtenerRutaAcelerografoPorFecha(proyecto_id, id_acelerografo, fecha_ini, fecha_fin):
+        tabla = f"acelerografo_detalle{proyecto_id}"
+        sql = f"""SELECT TOP 1 ruta_detalle FROM {tabla}
+                WHERE id_acelerografo = ?
+                AND ruta_detalle IS NOT NULL AND LTRIM(RTRIM(ruta_detalle)) <> ''
+                ORDER BY CASE WHEN fecha_detalle >= ? AND fecha_detalle < ? THEN 0 ELSE 1 END,
+                        fecha_detalle DESC;"""
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(sql, (id_acelerografo, fecha_ini, fecha_fin))
+            row = cur.fetchone()
+            return row[0] if row and row[0] else ""
+        except Exception as e:
+            print("Error al obtener ruta por fecha acelerografo:", e)
+            return ""
+        finally:
+            if conn: conn.close()
+
+    @staticmethod
+    def mdlObtenerUltimaRutaAcelerografo(proyecto_id, id_acelerografo):
+        tabla = f"acelerografo_detalle{proyecto_id}"
+        sql = f"""SELECT TOP 1 ruta_detalle FROM {tabla}
+                  WHERE id_acelerografo = ?
+                  AND ruta_detalle IS NOT NULL AND LTRIM(RTRIM(ruta_detalle)) <> ''
+                  ORDER BY fecha_detalle DESC;"""
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(sql, (id_acelerografo,))
+            row = cur.fetchone()
+            return row[0].strip() if row and row[0] else ""
+        except Exception as e:
+            print("Error al obtener última ruta acelerografo:", e)
+            return ""
+        finally:
+            if conn: conn.close()
+
+    @staticmethod
+    def mdlObtenerUltimoRegistroRutaAcelerografo(proyecto_id, id_acelerografo):
+        tabla = f"acelerografo_detalle{proyecto_id}"
+        sql = f"""SELECT TOP 1 ruta_detalle, fecha_detalle FROM {tabla}
+                  WHERE id_acelerografo = ?
+                  AND ruta_detalle IS NOT NULL AND LTRIM(RTRIM(ruta_detalle)) <> ''
+                  ORDER BY fecha_detalle DESC;"""
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(sql, (id_acelerografo,))
+            row = cur.fetchone()
+            if row and row[0]:
+                return row[0].strip(), row[1]
+            return "", None
+        except Exception as e:
+            print("Error al obtener último registro acelerografo:", e)
+            return "", None
+        finally:
+            if conn: conn.close()

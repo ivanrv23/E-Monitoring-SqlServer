@@ -1,3 +1,5 @@
+import os
+from utils.common.rutasarchivos import resource_path
 from models.AcelerografoModel import AcelerografoModel
 from utils.common.metodosGenerales import MetodosGenerales
 
@@ -33,24 +35,24 @@ class AcelerografoController:
                     acelerografos.append(infoacelero)
         return acelerografos
     
-    def ctrlObtenerMagnitud(idproyecto, aceleromarcados):
+    def ctrlObtenerMagnitud(idproyecto, aceleromarcados, incluir_ejes=False):
         data = []
         tabla = f"acelerografo_detalle{idproyecto}"
         for componente, listaacelero in aceleromarcados:
             nombrecomponente, idcomponente, idproy = componente
             acelerografos = [acelero[1] for acelero in listaacelero]
-            respuesta = AcelerografoModel.mdlObtenerMagnitud(tabla, idcomponente, acelerografos)
+            respuesta = AcelerografoModel.mdlObtenerMagnitud(tabla, idcomponente, acelerografos, incluir_ejes=incluir_ejes)
             if respuesta:
                 data.extend(respuesta)
         return data
     
-    def ctrlObtenerMagnitudFechas(idproyecto, aceleromarcados, fechaini, fechafin):
+    def ctrlObtenerMagnitudFechas(idproyecto, aceleromarcados, fechaini, fechafin, incluir_ejes=False):
         data = []
         tabla = f"acelerografo_detalle{idproyecto}"
         for componente, listaacelero in aceleromarcados:
             nombrecomponente, idcomponente, idproy = componente
             acelerografos = [acelero[1] for acelero in listaacelero]
-            respuesta = AcelerografoModel.mdlObtenerMagnitudFechas(tabla, idcomponente, acelerografos, fechaini, fechafin)
+            respuesta = AcelerografoModel.mdlObtenerMagnitudFechas(tabla, idcomponente, acelerografos, fechaini, fechafin, incluir_ejes=incluir_ejes)
             if respuesta:
                 data.extend(respuesta)
         return data
@@ -131,3 +133,50 @@ class AcelerografoController:
     def ctrlCambiarAcelerografoComponente(idinstrumento, idcomponente):
         respuesta = AcelerografoModel.mdlCambiarAcelerografoComponente(idinstrumento, idcomponente)
         return respuesta
+
+    @staticmethod
+    def ctrlObtenerRutaLecturaAcelerografo(tablasql, iddetalle):
+        return AcelerografoModel.mdlObtenerRutaLecturaAcelerografo(tablasql, iddetalle)
+
+    @staticmethod
+    def _base_proyecto():
+        return os.path.dirname(resource_path('resources'))
+
+    @staticmethod
+    def ctrlRutaARelativa(ruta):
+        """C:\\laragon\\www\\App\\resources\\workspace\\x -> resources/workspace/x"""
+        ruta = (ruta or "").strip()
+        if not ruta or ruta.lower().startswith(("http://", "https://")):
+            return ruta
+        try:
+            rel = os.path.relpath(os.path.normpath(ruta), AcelerografoController._base_proyecto())
+        except ValueError:          # está en otro disco
+            return ruta
+        if rel.startswith("..") or os.path.isabs(rel):
+            return ruta             # fuera del proyecto: se queda completa
+        return rel.replace("\\", "/")
+
+    @staticmethod
+    def ctrlRutaAAbsoluta(ruta):
+        """resources/workspace/x -> ruta completa usable por os.path"""
+        ruta = (ruta or "").strip()
+        if not ruta or ruta.lower().startswith(("http://", "https://")) or os.path.isabs(ruta):
+            return ruta
+        return os.path.normpath(os.path.join(AcelerografoController._base_proyecto(), ruta))
+
+    @staticmethod
+    def ctrlActualizarRutaLecturaAcelerografo(tablasql, iddetalle, ruta):
+        ruta = AcelerografoController.ctrlRutaARelativa(ruta)
+        return AcelerografoModel.mdlActualizarRutaLecturaAcelerografo(tablasql, iddetalle, ruta)
+
+    @staticmethod
+    def ctrlObtenerRutasAcelerografo(proyecto_id, id_acelerografo):
+        return AcelerografoModel.mdlObtenerRutasAcelerografo(proyecto_id, id_acelerografo)
+
+    @staticmethod
+    def ctrlObtenerUltimaRutaAcelerografo(proyecto_id, id_acelerografo):
+        return AcelerografoModel.mdlObtenerUltimaRutaAcelerografo(proyecto_id, id_acelerografo)
+
+    @staticmethod
+    def ctrlObtenerUltimoRegistroRutaAcelerografo(proyecto_id, id_acelerografo):
+        return AcelerografoModel.mdlObtenerUltimoRegistroRutaAcelerografo(proyecto_id, id_acelerografo)

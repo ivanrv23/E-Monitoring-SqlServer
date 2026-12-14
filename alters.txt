@@ -217,3 +217,6 @@ GO
 
 ALTER TABLE [dbo].[voladura_detalle1] ALTER COLUMN [cota_detalle] DECIMAL(10,3) NULL;
 ALTER TABLE [dbo].[voladura_detalle1006] ALTER COLUMN [cota_detalle] DECIMAL(10,3) NULL;
+
+-----------------------07/12/2026--------------------
+ALTER TABLE acelerografos ADD tipo_acelerografo VARCHAR(20) NOT NULL DEFAULT 'MAGNITUD';

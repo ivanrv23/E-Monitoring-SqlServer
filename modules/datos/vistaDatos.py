@@ -26,11 +26,12 @@ class CustomTableModel(QAbstractTableModel):
         
         # Palabras clave que indican columnas numéricas
         keywords_numericos = [
-            'este', 'norte', 'elevación', 'cota', 'distancia', 'frecuencia', 
+            'este', 'norte', 'elevación', 'cota', 'distancia', 'frecuencia',
             'temperatura', 'presión', 'mca', 'nivel', 'profundidad', 'magnitud',
             'desplazamiento', 'impedancia', 'precipitación', 'stick up',
-            'face a+', 'face a-', 'face b+', 'face b-', 'di3d', 'da3d', 
-            'vi3d', 'va3d', 'fundación', 'superficie', 'instalación', 'fondo'
+            'face a+', 'face a-', 'face b+', 'face b-', 'di3d', 'da3d',
+            'vi3d', 'va3d', 'fundación', 'superficie', 'instalación', 'fondo',
+            'eje e-o', 'eje n-s', 'eje v'
         ]
         
         for idx, header in enumerate(headers):
@@ -260,9 +261,12 @@ class VistaDatos:
         if acelerografos:
             headers = [
                 "", "Acelerógrafo", "Fecha Hora", "Magnitud", "Distancia (Km)",
-                "Este (m)", "Norte (m)", "Elevación (msnm)", "Observacion", "Estado", ""
+                "Eje E-O", "Eje N-S", "Eje V",
+                "Este (m)", "Norte (m)", "Elevación (msnm)", "Observacion", 
+                # "Ruta", 
+                "Estado", ""
             ]
-            return {'headers': headers, 'data': acelerografos, 'columnacolor': 9, 'hidden': [0, 10], 'decimales': decimales}
+            return {'headers': headers, 'data': acelerografos, 'columnacolor': 12, 'hidden': [0, 13], 'decimales': decimales}        
         return None
 
     def datos_tabla_sondajestdr(proyecto_id, idzona, equipos, decimales):
