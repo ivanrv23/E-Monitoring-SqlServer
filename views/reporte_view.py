@@ -144,6 +144,11 @@ class ReporteView:
             comboComponentesReporte.activated.connect(ReporteView.actualizarDataAnexosResumenEjecutivo)
             btn_lista_images = main.findChild(QPushButton, "btn_imagenes_reporte")
             btn_lista_images.clicked.connect(ReporteView.actualizarListaImagenesReporte)
+            # ═══ NUEVO: Botón de Informe Automático ═══
+            btn_reporte_automatico = main.findChild(QPushButton, "btn_reporte_automatico")
+            if btn_reporte_automatico:
+                btn_reporte_automatico.clicked.connect(ReporteView.generarInformeAutomatico)
+            # ═══════════════════════════════════════════
             ReporteView.estadoPagina = False
     
     def llenarDataFormulariosReportes():
@@ -452,7 +457,27 @@ class ReporteView:
                     widget.layout().itemAt(i).widget().setParent(None)
             else:
                 widget.setLayout(QVBoxLayout())
-    
+                
+    @staticmethod
+    def generarInformeAutomatico():
+        """Abre el modal de configuración y dispara la generación del informe PPTX."""
+        if not ReporteView.idproyecto:
+            mostrar_mensaje("Informe Automático", "No hay proyecto activo.", "advertencia")
+            return
+        from views.dialogo_informe_automatico import DialogoInformeAutomatico
+        from services.reportes.automatico.reporte_automatico_service import ReporteAutomaticoService
+        dlg = DialogoInformeAutomatico(ReporteView.idproyecto, ReporteView.nameproyecto, ReporteView.main)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        pedidos = dlg.pedidos()
+        if not pedidos:
+            mostrar_mensaje("Informe Automático", "Agregue al menos una gráfica a la lista.", "advertencia")
+            return
+        # guardar referencia para que no se destruya mientras trabaja
+        ReporteView._servicio = ReporteAutomaticoService(
+            ReporteView.main, ReporteView.idproyecto, ReporteView.nameproyecto, dlg.arbol)
+        ReporteView._servicio.generar(pedidos)
+        
     def actualizarListaImagenesReporte():
         if ReporteView.idproyecto:
             tab_widget_reporte = ReporteView.main.findChild(QTabWidget, "tabWidget_reporte")
