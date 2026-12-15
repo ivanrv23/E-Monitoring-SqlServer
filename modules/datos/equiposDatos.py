@@ -13,6 +13,7 @@ from modules.datos.subirAcelerografos import SubirAcelerografos
 from modules.datos.subirTDR import SubirTDR
 from controllers.InterfazController import InterfazController
 from modules.datos.registroEquipos import RegistroEquipos
+from modules.datos.subirVoladuras import SubirVoladuras
 
 class EquiposDatos:
 
@@ -176,6 +177,14 @@ class EquiposDatos:
                     delete_prismasbaja = menu.addAction("Eliminar Prismas")
                     edit_prismasbaja.triggered.connect(lambda: SubirPrismas.dardealta_prismas(idzona, idproyecto, nombrezona, treeWidget, reiniciarvistas))
                     delete_prismasbaja.triggered.connect(lambda: SubirPrismas.eliminar_prismas(idzona, "Prismas de Baja", "11", treeWidget, reiniciarvistas))
+                elif tipo == "12": # Voladuras
+                    idzona = item.text(2)
+                    idproyecto = item.text(3)
+                    nombrezona = item.parent().text(0)
+                    edit_voladuras = menu.addAction("Cambiar de Componente")
+                    delete_voladuras = menu.addAction("Eliminar Voladuras")
+                    edit_voladuras.triggered.connect(lambda: SubirVoladuras.cambiar_componente_voladuras(idzona, idproyecto, treeWidget, "Voladuras", "12", "voladura", reiniciarvistas))
+                    delete_voladuras.triggered.connect(lambda: SubirVoladuras.eliminar_voladuras(idproyecto, idzona, "Voladuras", "12", treeWidget, reiniciarvistas))
             else:    
                 if tipo == "prisma":
                     nombreprisma = item.text(0)
@@ -326,6 +335,19 @@ class EquiposDatos:
                     edit_prismabaja.triggered.connect(lambda: SubirPrismas.dardealta_prisma(idproyecto, idcomponente, nombreprisma, idinstrumento, nombrezona, treeWidget, reiniciarvistas))
                     change_prismabaja.triggered.connect(lambda: SubirPrismas.cambiar_componente_prisma(idinstrumento, idcomponente, idproyecto, treeWidget, "Prismas de Baja", "11", "prismabaja", 0, reiniciarvistas))
                     delete_prismabaja.triggered.connect(lambda: SubirPrismas.eliminar_prisma(idinstrumento, nombreprisma, "Prismas de Baja", "prismabaja", treeWidget, reiniciarvistas))
+                elif tipo == "voladura":
+                    nombrevoladura = item.text(0)
+                    idinstrumento = item.text(2)
+                    idcomponente = item.parent().parent().text(2)
+                    idproyecto = item.parent().parent().text(3)
+                    edit_voladura = menu.addAction("Editar Voladura")
+                    if EquiposDatos.validarAlgunHijoMarcado(item.parent()):
+                        move_voladura = menu.addAction("Cambiar de Componente")
+                        move_voladura.triggered.connect(lambda: SubirVoladuras.cambiar_componente_bloque_voladura(idproyecto, idcomponente, item.parent(), treeWidget, "Voladuras", "12", "voladura", reiniciarvistas))
+                    delete_voladura = menu.addAction("Eliminar Voladura")
+                    edit_voladura.triggered.connect(lambda: SubirVoladuras.actualizarVoladura(idproyecto, idcomponente, idinstrumento, treeWidget, "Voladuras", "12", "voladura", reiniciarvistas))
+                    delete_voladura.triggered.connect(lambda: SubirVoladuras.eliminar_voladura(idproyecto, idinstrumento, nombrevoladura, "Voladuras", "voladura", treeWidget, reiniciarvistas))
+            
             menu.exec(treeWidget.mapToGlobal(point))
     
     def validarAlgunHijoMarcado(nodo):
@@ -528,6 +550,10 @@ class EquiposDatos:
                     prismasbaja = InterfazController.ctrlListarPrismasComponente(idzona, 0)
                     if prismasbaja:
                         TreeCheckbox.crearNuevoGrupoCheckboxesSimple(tree_widget, namezona, idzona, proyecto_id, "Prismas de Baja", "11", prismasbaja, "prismabaja")
+                    # LISTAR VOLADURAS
+                    voladuras = InterfazController.ctrlListarVoladurasComponente(idzona)
+                    if voladuras:
+                        TreeCheckbox.crearNuevoGrupoCheckboxesSimple(tree_widget, namezona, idzona, proyecto_id, "Voladuras", "12", voladuras, "voladura")
 
     @staticmethod
     def filtrarArbolPorTexto(treeWidget, texto):

@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QPushButton, QLineEdit
 from utils.common.metodosGenerales import MetodosGenerales
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from controllers.DatosController import DatosController
+from controllers.VoladuraController import VoladuraController
 
 # Clase CustomTableModel
 class CustomTableModel(QAbstractTableModel):
@@ -25,11 +26,12 @@ class CustomTableModel(QAbstractTableModel):
         
         # Palabras clave que indican columnas numéricas
         keywords_numericos = [
-            'este', 'norte', 'elevación', 'cota', 'distancia', 'frecuencia', 
+            'este', 'norte', 'elevación', 'cota', 'distancia', 'frecuencia',
             'temperatura', 'presión', 'mca', 'nivel', 'profundidad', 'magnitud',
             'desplazamiento', 'impedancia', 'precipitación', 'stick up',
-            'face a+', 'face a-', 'face b+', 'face b-', 'di3d', 'da3d', 
-            'vi3d', 'va3d', 'fundación', 'superficie', 'instalación', 'fondo'
+            'face a+', 'face a-', 'face b+', 'face b-', 'di3d', 'da3d',
+            'vi3d', 'va3d', 'fundación', 'superficie', 'instalación', 'fondo',
+            'eje e-o', 'eje n-s', 'eje v'
         ]
         
         for idx, header in enumerate(headers):
@@ -150,6 +152,8 @@ class VistaDatos:
             return VistaDatos.datos_tabla_sondajestdr(proyecto_id, idzona, equipos, decimales)
         elif tipo == 'Equipos Adicionales':
             return VistaDatos.datos_tabla_equipos_adicionales(proyecto_id, idzona, equipos, decimales)
+        elif tipo == 'Voladuras':
+            return VistaDatos.datos_tabla_voladuras(proyecto_id, idzona, equipos, decimales)
         return None
 
     def construirTablaEquipo(main, tabla, tipo, resultado):
@@ -230,6 +234,14 @@ class VistaDatos:
             headers = ["", "Nombre Cota", "Fecha Hora", "Cota (msnm)", "Observación", "Estado", ""]
             return {'headers': headers, 'data': terrenos, 'columnacolor': 0, 'hidden': [0, 6], 'decimales': decimales}
         return None
+    
+    def datos_tabla_voladuras(proyecto_id, idzona, equipos, decimales):
+        ids = [dato[2] for dato in equipos]
+        filas = VoladuraController.ctrlObtenerDataVoladuras(proyecto_id, ids)
+        if filas:
+            headers = ["", "Voladura", "Fecha Hora", "Ubicación", "Cota (msnm)", "Observación", "Estado", ""]
+            return {'headers': headers, 'data': filas, 'columnacolor': 6, 'hidden': [0, 7], 'decimales': decimales}
+        return None
 
     def datos_tabla_celdas_asentamiento(proyecto_id, idzona, equipos, decimales):
         asentamiento = [dato[2] for dato in equipos]
@@ -249,9 +261,12 @@ class VistaDatos:
         if acelerografos:
             headers = [
                 "", "Acelerógrafo", "Fecha Hora", "Magnitud", "Distancia (Km)",
-                "Este (m)", "Norte (m)", "Elevación (msnm)", "Observacion", "Estado", ""
+                "Eje E-O", "Eje N-S", "Eje V",
+                "Este (m)", "Norte (m)", "Elevación (msnm)", "Observacion", 
+                # "Ruta", 
+                "Estado", ""
             ]
-            return {'headers': headers, 'data': acelerografos, 'columnacolor': 9, 'hidden': [0, 10], 'decimales': decimales}
+            return {'headers': headers, 'data': acelerografos, 'columnacolor': 12, 'hidden': [0, 13], 'decimales': decimales}        
         return None
 
     def datos_tabla_sondajestdr(proyecto_id, idzona, equipos, decimales):

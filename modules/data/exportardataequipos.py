@@ -13,14 +13,17 @@ from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.drawing.image import Image as ExcelImage
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtCore import Qt, QDateTime, QTime, Signal
+from openpyxl.utils import get_column_letter
 from PySide6.QtWidgets import (QVBoxLayout, QPushButton, QDateTimeEdit, QDialog, QFileDialog,
-    QLabel, QFrame, QWidget, QHBoxLayout, QCalendarWidget, QListWidget, QLineEdit)
+    QLabel, QFrame, QWidget, QHBoxLayout, QCalendarWidget, QListWidget, QLineEdit,
+    QCheckBox, QScrollArea, QGridLayout)
 from utils.common.alertas import mostrar_mensaje
 from utils.common.rutasarchivos import resource_path
 from utils.common.metodosGenerales import MetodosGenerales
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from modules.empresa.empresaconfiguracion import EmpresaConfiguracion
 from controllers.DatosController import DatosController
+from controllers.VoladuraController import VoladuraController
 
 class TimeWheel(QListWidget):
     def __init__(self, limit, parent=None):
@@ -204,6 +207,65 @@ class CustomDateTimePicker(QWidget):
 
 class ExportarData():
 
+    # (etiqueta, obligatoria). El índice = posición en la fila que devuelve la consulta
+    COLUMNAS_PRISMAS = [
+        ("Hito", True), ("Fecha", True), ("Hora", True),
+        ("Este (m)", True), ("Norte (m)", True), ("Elevación (msnm)", True),
+        ("Distancia Inclinada (m)", True), ("Ángulo Horizontal", True), ("Ángulo Vertical", True),
+        ("Desp. Incremental (cm)", False), ("Desp. Acumulado (cm)", False),
+        ("Vel. Incremental (cm/día)", False), ("Vel. Acumulado (cm/día)", False),
+    ]
+    ENCABEZADOS_PRISMAS = [
+        "Hito", "Fecha", "Hora", "Este (m)", "Norte (m)", "Elevación (msnm)",
+        "Distancia Inclinada (m)", "Ángulo Horizontal", "Ángulo Vertical",
+        "Incremental", "Acumulado", "Incremental", "Acumulado",
+    ]
+    ANCHOS_PRISMAS = [20, 14, 14, 16, 16, 18, 22, 18, 18, 14, 14, 14, 14]
+
+    COLUMNAS_PIEZO_CUERDA = [
+        ("Fecha", True), ("Hora", True), ("Frecuencia", True), ("Temperatura (°C)", True),
+        ("Presión (kPa)", True), ("mca (m)", True), ("Observación", True),
+        ("Cota Piezométrica (msnm)", False), ("Cota Superficie (msnm)", False),
+    ]
+    COLUMNAS_PIEZO_MANUAL = [
+        ("Fecha", True), ("Hora", True), ("Nivel Piezométrico (m)", True), ("Observación", True),
+        ("Profundidad (m)", False), ("Superficie (msnm)", False),
+        ("Cota Piezométrica (msnm)", False), ("Nivel Vertical (m)", False),
+    ]
+    # Qué lista usa cada tipo de diálogo
+    COLUMNAS_POR_TIPO = {
+        "Prismas": COLUMNAS_PRISMAS,
+        "Piezómetros Cuerda Vibrante": COLUMNAS_PIEZO_CUERDA,
+        "Piezómetros Casagrande": COLUMNAS_PIEZO_MANUAL,
+    }
+    COLUMNAS_CELDA = [
+        ("Fecha", True), ("Hora", True), ("Frecuencia (digits)", True), ("Frecuencia (Hz)", True),
+        ("Temperatura (°C)", True), ("Asentamiento (m)", True), ("Observación", True),
+        ("Asentamiento Cota (msnm)", False), ("Superficie (msnm)", False),
+    ]
+    COLUMNAS_POR_TIPO = {
+        "Prismas": COLUMNAS_PRISMAS,
+        "Piezómetros Cuerda Vibrante": COLUMNAS_PIEZO_CUERDA,
+        "Piezómetros Casagrande": COLUMNAS_PIEZO_MANUAL,
+        "Celdas de Asentamiento": COLUMNAS_CELDA,
+    }
+    COLUMNAS_PLUVIO = [
+        ("Fecha", True), ("Hora", True), ("Precipitación (mm)", True), ("Observación", False),
+    ]
+    COLUMNAS_TDR = [
+        ("Fecha", True), ("Hora", True), ("Profundidad (m)", True), ("Impedancia", True), ("Observación", False),
+    ]
+    COLUMNAS_VOLADURA = [
+        ("Fecha", True), ("Hora", True), ("Ubicación", False), ("Cota (msnm)", False), ("Observación", False),
+    ]
+
+    COLUMNAS_POR_TIPO = {
+        "Prismas": COLUMNAS_PRISMAS,
+        "Piezómetros Cuerda Vibrante": COLUMNAS_PIEZO_CUERDA,
+        "Piezómetros Casagrande": COLUMNAS_PIEZO_MANUAL,
+        "Celdas de Asentamiento": COLUMNAS_CELDA,
+        "Voladuras": COLUMNAS_VOLADURA,
+    }
     @staticmethod
     def _aplicar_borde(hoja, rango, borde):
         """Aplica un borde tanto a rangos combinados (ej. 'A8:B8') como a celdas sueltas (ej. 'A8')."""
@@ -256,6 +318,43 @@ class ExportarData():
         form_layout.addSpacing(10)
         form_layout.addLayout(v2)
         main_layout.addLayout(form_layout)
+
+        # --- Columnas a incluir (Prismas y Piezómetros) ---
+        checks_columnas = []
+        definicion_columnas = ExportarData.COLUMNAS_POR_TIPO.get(tipo)
+        if definicion_columnas:
+            lbl_cols = QLabel("COLUMNAS A INCLUIR")
+            lbl_cols.setStyleSheet("font-weight: bold; font-size: 11px; margin-top: 8px;")
+            main_layout.addWidget(lbl_cols)
+            lbl_sub = QLabel("Las columnas con 🔒 son obligatorias.")
+            lbl_sub.setStyleSheet("color: #888; font-size: 10px;")
+            main_layout.addWidget(lbl_sub)
+
+            contenedor = QWidget()
+            grid = QGridLayout(contenedor)
+            grid.setContentsMargins(4, 4, 4, 4)
+            grid.setSpacing(6)
+            estilo_check = """
+                QCheckBox { border: 1px solid #cfd8e3; border-radius: 4px; padding: 6px; font-size: 11px; }
+                QCheckBox:checked { border-color: #0078d7; }
+                QCheckBox:disabled { color: #666; background: #f4f6f8; }
+            """
+            for i, (texto, obligatoria) in enumerate(definicion_columnas):
+                cb = QCheckBox(("🔒 " if obligatoria else "") + texto)
+                cb.setChecked(True)
+                cb.setEnabled(not obligatoria)
+                cb.setStyleSheet(estilo_check)
+                grid.addWidget(cb, i // 2, i % 2)
+                checks_columnas.append(cb)
+
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(contenedor)
+            scroll.setStyleSheet("QScrollArea { border: none; }")
+            filas = math.ceil(len(checks_columnas) / 2)
+            scroll.setFixedHeight(min(filas * 36 + 12, 220))
+            main_layout.addWidget(scroll)
+
         # --- Botones de acción ---
         btn_layout = QHBoxLayout()
         botoncancelar = QPushButton("Cancelar")
@@ -300,25 +399,28 @@ class ExportarData():
             time_fin = dt_final.dateTime().toString(formato_sql)
             dialogo.accept()  # cerrar con éxito
 
+            columnas = [i for i, cb in enumerate(checks_columnas) if cb.isChecked()]
             # Llamadas originales sin cambios
             if tipo == "Prismas":
-                ExportarData.exportarExcelPrismas(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin)
+                ExportarData.exportarExcelPrismas(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin, columnas) 
             elif tipo == "Inclinómetros":
                 ExportarData.exportarZipInclinometros(idproyecto, nameproyecto, idzona, equipos)
             elif tipo == "Piezómetros Cuerda Vibrante":
-                ExportarData.exportarExcelPiezometros("Automatizado", idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin)
+                ExportarData.exportarExcelPiezometros("Automatizado", idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin, columnas)
             elif tipo == "Piezómetros Casagrande":
-                ExportarData.exportarExcelPiezometros("Manual", idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin)
+                ExportarData.exportarExcelPiezometros("Manual", idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin, columnas)
             elif tipo == "Pluviómetros":
-                ExportarData.exportarExcelPluviometros(idproyecto, nameproyecto, idzona, equipos)
+                ExportarData.exportarExcelPluviometros(idproyecto, nameproyecto, idzona, equipos, columnas)
             elif tipo == "Cotas de Terreno":
                 ExportarData.exportarExcelCotasTerreno(idproyecto, nameproyecto, idzona, equipos)
             elif tipo == "Celdas de Asentamiento":
-                ExportarData.exportarExcelCeldasAsentamiento(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin)
+                ExportarData.exportarExcelCeldasAsentamiento(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin, columnas)            
             elif tipo == "Acelerógrafos":
                 ExportarData.exportarExcelAcelerografos(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin)
             elif tipo == "TDR":
-                ExportarData.exportarZipSondajesTDR(idproyecto, nameproyecto, idzona, equipos)
+                ExportarData.exportarZipSondajesTDR(idproyecto, nameproyecto, idzona, equipos, columnas)
+            elif tipo == "Voladuras":
+                ExportarData.exportarExcelVoladuras(idproyecto, nameproyecto, idzona, equipos, time_inicio, time_fin, columnas)
 
         def exportarDataEquiposCSV():
             time_inicio = dt_inicio.dateTime().toString(formato_sql)
@@ -437,7 +539,7 @@ class ExportarData():
         except Exception as e:
             return False
     
-    def exportarExcelPrismas(proyectoid, proyectoname, idzona, prismasmarcados, fechaini, fechafin):
+    def exportarExcelPrismas(proyectoid, proyectoname, idzona, prismasmarcados, fechaini, fechafin, columnas=None):
         config = SoftwareConfiguracion.obtenerDataSoftware()
         tipovelocidad = config[15]
         respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
@@ -455,7 +557,8 @@ class ExportarData():
                 # La cabecera escribe los datos reales desde la fila 8
                 ExportarData.configurarCabeceraHojaPrismas(
                     hoja, proyectoname, nameprisma, logo,
-                    datos=[list(fila) for fila in prismasdata]
+                    datos=[list(fila) for fila in prismasdata],
+                    columnas=columnas
                 )
                 cont += 1
         rutaexcel = resource_path("resources/workspace/dataequipos.xlsx")
@@ -484,13 +587,18 @@ class ExportarData():
         else:
             hoja[rango].border = borde
     
-    def configurarCabeceraHojaPrismas(hoja, proyectoname, nameprisma, logo, datos=None):
-        from openpyxl.styles import PatternFill, Border, Side, Font, Alignment
-
+    def configurarCabeceraHojaPrismas(hoja, proyectoname, nameprisma, logo, datos=None, columnas=None):
         config = SoftwareConfiguracion.obtenerDataSoftware()
         decimales = config[14] or 2
 
-        # ---- Estilos comunes ----
+        total = len(ExportarData.COLUMNAS_PRISMAS)
+        if not columnas:
+            columnas = list(range(total))
+        columnas = sorted(columnas)
+        ncols = len(columnas)
+        ultima = get_column_letter(ncols)
+
+        # ---- Estilos ----
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
         lado = Side(style="thin", color="000000")
         borde_negro = Border(left=lado, right=lado, top=lado, bottom=lado)
@@ -499,119 +607,104 @@ class ExportarData():
         lado_blanco = Side(style="thin", color="FFFFFF")
         borde_blanco = Border(left=lado_blanco, right=lado_blanco, top=lado_blanco, bottom=lado_blanco)
 
-        # ---- Ancho de columnas (A hasta M) ----
-        anchos = {
-            "A": 20, "B": 14, "C": 14, "D": 16, "E": 16, "F": 18,
-            "G": 22, "H": 18, "I": 18, "J": 14, "K": 14, "L": 14, "M": 14,
-        }
-        for letra, ancho in anchos.items():
-            hoja.column_dimensions[letra].width = ancho
+        # ---- Anchos según columnas elegidas ----
+        for pos, idx in enumerate(columnas, 1):
+            hoja.column_dimensions[get_column_letter(pos)].width = ExportarData.ANCHOS_PRISMAS[idx]
 
-        # ---- Alto de filas ----
         for row in range(1, 5):
             hoja.row_dimensions[row].height = 25
         hoja.row_dimensions[5].height = 10
         hoja.row_dimensions[6].height = 22
         hoja.row_dimensions[7].height = 20
 
-        # ---- LOGO (A1:A4) ----
+        # ---- LOGO ----
         if logo:
-            imagen_stream = MetodosGenerales.convertirBlobImagen(logo)
-            imagen = ExcelImage(imagen_stream)
+            imagen = ExcelImage(MetodosGenerales.convertirBlobImagen(logo))
         else:
-            ui_file_path = resource_path("resources/logo.png")
-            imagen = ExcelImage(ui_file_path)
+            imagen = ExcelImage(resource_path("resources/logo.png"))
         imagen.width = 132
         imagen.height = 132
         imagen.anchor = "A1"
         hoja.merge_cells("A1:A4")
         hoja.add_image(imagen)
 
-        # ---- TÍTULO (B1:M2) ----
-        hoja.merge_cells("B1:M2")
+        # ---- TÍTULO y NOTAS ----
+        hoja.merge_cells(f"B1:{ultima}2")
         celda_titulo = hoja["B1"]
         celda_titulo.value = f"DATOS PRISMAS - {proyectoname.upper()}"
         celda_titulo.font = Font(size=16, bold=True)
         celda_titulo.alignment = centro
 
-        # ---- NOTAS (B3:M3 y B4:M4) ----
-        hoja.merge_cells("B3:M3")
-        nota1 = hoja["B3"]
-        nota1.value = ("* Los datos no debe contener fórmulas y el Formato de fecha: "
-                        "día/mes/año completo (15/01/2020). El formato de hora: hh:mm:ss")
-        nota1.font = Font(size=9, bold=True)
-        # nota1.alignment = centro
+        hoja.merge_cells(f"B3:{ultima}3")
+        hoja["B3"].value = ("* Los datos no debe contener fórmulas y el Formato de fecha: "
+                            "día/mes/año completo (15/01/2020). El formato de hora: hh:mm:ss")
+        hoja["B3"].font = Font(size=9, bold=True)
 
-        hoja.merge_cells("B4:M4")
-        nota2 = hoja["B4"]
-        nota2.value = ("* Las coordenadas son obligatorias, los otros datos puede ir con ceros (0). "
-                        "Si se tienen ángulos es preferible ingresar solo numéricos: "
-                        "(2° 55' 53'') o (2.931).")
-        nota2.font = Font(size=9, bold=True)
-        # nota2.alignment = centro
+        hoja.merge_cells(f"B4:{ultima}4")
+        hoja["B4"].value = ("* Las coordenadas son obligatorias, los otros datos puede ir con ceros (0). "
+                            "Si se tienen ángulos es preferible ingresar solo numéricos: "
+                            "(2° 55' 53'') o (2.931).")
+        hoja["B4"].font = Font(size=9, bold=True)
 
-        # ---- Bordes del bloque superior ----
-        for rango in ["A1:A4", "B1:M2", "B3:M3", "B4:M4"]:
-            for fila_celdas in hoja[rango]:
-                for celda in fila_celdas:
-                    celda.border = borde_negro
+        for rango in ["A1:A4", f"B1:{ultima}2", f"B3:{ultima}3", f"B4:{ultima}4"]:
+            ExportarData._aplicar_borde(hoja, rango, borde_negro)
 
-        # ---- CABECERAS DE GRUPO (fila 6) ----
-        cabeceras = [
-            ("A6:I6", "Datos de Monitoreo"),
-            ("J6:K6", "Desplazamiento (cm)"),
-            ("L6:M6", "Velocidad (cm/día)"),
-        ]
-        for rango, texto in cabeceras:
-            hoja.merge_cells(rango)
-            celda = hoja[rango.split(":")[0]]
-            celda.value = texto
+        # ---- CABECERAS DE GRUPO (fila 6), solo con las columnas elegidas ----
+        def grupo_de(idx):
+            if idx < 9:
+                return "Datos de Monitoreo"
+            return "Desplazamiento (cm)" if idx < 11 else "Velocidad (cm/día)"
+
+        grupos = {}  # nombre -> [pos_inicio, pos_fin]
+        for pos, idx in enumerate(columnas, 1):
+            g = grupo_de(idx)
+            if g not in grupos:
+                grupos[g] = [pos, pos]
+            else:
+                grupos[g][1] = pos
+
+        for nombre, (ini, fin) in grupos.items():
+            rango = f"{get_column_letter(ini)}6:{get_column_letter(fin)}6"
+            if ini != fin:
+                hoja.merge_cells(rango)
+            celda = hoja[f"{get_column_letter(ini)}6"]
+            celda.value = nombre
             celda.font = Font(size=12, bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
-            for fila_celdas in hoja[rango]:
-                for c in fila_celdas:
-                    c.fill = color_fondo
-                    c.border = borde_blanco
+            for c in range(ini, fin + 1):
+                cc = hoja.cell(row=6, column=c)
+                cc.fill = color_fondo
+                cc.border = borde_blanco
 
-        # ---- ENCABEZADOS DETALLADOS (fila 7) ----
-        encabezados = [
-            "Hito", "Fecha", "Hora", "Este (m)", "Norte (m)", "Elevación (msnm)",
-            "Distancia Inclinada (m)", "Ángulo Horizontal", "Ángulo Vertical",
-            "Incremental", "Acumulado", "Incremental", "Acumulado",
-        ]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja.cell(row=7, column=col, value=encabezado)
+        # ---- ENCABEZADOS (fila 7) ----
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=7, column=pos, value=ExportarData.ENCABEZADOS_PRISMAS[idx])
             celda.font = fuente_blanca
             celda.alignment = centro
             celda.fill = color_fondo
             celda.border = borde_blanco
 
-        # Determinar qué filas escribir
-        if datos and len(datos) > 0:  # ← Verificación más robusta
-            filas = datos
+        # ---- DATOS ----
+        if datos and len(datos) > 0:
+            filas = [[fila[i] for i in columnas] for fila in datos]
         else:
-            filas = [
+            base = [
                 ["HITO1", "01/12/2020", "00:00:00"] + [0] * 10,
                 ["HITO1", "15/12/2020", "00:00:00"] + [0] * 10,
             ]
-
-        # Columnas numéricas: 4=Este, 5=Norte, 6=Elevación, 7=Distancia,
-        # 8=Ángulo H, 9=Ángulo V, 10-13=Desplazamiento/Velocidad (Incremental/Acumulado)
-        COLUMNAS_NUMERICAS = set(range(4, 14))
+            filas = [[fila[i] for i in columnas] for fila in base]
 
         alineacion_datos = Alignment(horizontal="center", vertical="center")
-        for i, fila in enumerate(filas, start=8):
-            for col, valor in enumerate(fila, 1):
-                if col in COLUMNAS_NUMERICAS:
+        for r, fila in enumerate(filas, start=8):
+            for pos, valor in enumerate(fila, 1):
+                idx = columnas[pos - 1]
+                if idx >= 3:  # columnas numéricas (Este en adelante)
                     valor_num = ExportarData._num(valor)
                     if isinstance(valor_num, (int, float)):
                         valor = round(valor_num, decimales)
-                    # si no se pudo convertir (p.ej. ángulo en texto tipo 2° 55' 53''),
-                    # se deja el valor original sin tocar
-                celda = hoja.cell(row=i, column=col, value=valor)
+                celda = hoja.cell(row=r, column=pos, value=valor)
                 celda.alignment = alineacion_datos
                 celda.border = borde_negro
-
 
     def exportarZipInclinometros(idproyecto, nameproyecto, idzona, inclinometrosmarcados):
         zip_filename = resource_path("resources/workspace/zipequipos.zip")
@@ -712,9 +805,11 @@ class ExportarData():
         writer.writerow([f"#READINGS:"])
         writer.writerow(["FLEVEL", "A+", "A-", "B+", "B-"])
 
-    def exportarExcelPiezometros(tipo, idproyecto, nameproyecto, idzona, piezometrosmarcados, fechaini, fechafin):
+    def exportarExcelPiezometros(tipo, idproyecto, nameproyecto, idzona, piezometrosmarcados, fechaini, fechafin, columnas=None):
         respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
         logo = respuesta[4]
+        total = 9 if tipo == "Automatizado" else 8
+        columnas = sorted(columnas) if columnas else list(range(total))
         libro = Workbook()
         cont = 0
         for namepiezo, idinstrumento, idpiezo in piezometrosmarcados:
@@ -730,21 +825,18 @@ class ExportarData():
                     hoja.title = namepiezo
                 else:
                     hoja = libro.create_sheet(title=namepiezo)
-                # Configurar la hoja (común para todas)
                 if tipo == "Automatizado":
-                    ExportarData.configurarCabeceraHojaPiezometroCuerda(hoja, infopiezo, nameproyecto, namepiezo, logo, datospiezo[0])
+                    ExportarData.configurarCabeceraHojaPiezometroCuerda(hoja, infopiezo, nameproyecto, namepiezo, logo, datospiezo[0], columnas)
                 else:
-                    ExportarData.configurarCabeceraHojaPiezometroManual(hoja, infopiezo, nameproyecto, namepiezo, logo, datospiezo[0])
-                # Insertar datos en la tabla
+                    ExportarData.configurarCabeceraHojaPiezometroManual(hoja, infopiezo, nameproyecto, namepiezo, logo, datospiezo[0], columnas)
                 for fila in datospiezo:
                     if tipo == "Manual":
                         fecha, hora, nivpiezo, profundidad, elevacion, cotapiezo, nivelvertical, observacion = fila
                         filaordenada = [fecha, hora, nivpiezo, observacion, profundidad, elevacion, cotapiezo, nivelvertical]
-                        hoja.append(filaordenada)
                     else:
                         fecha, hora, frecuencia, temperatura, presion, mca, cotapiezo, observacion, elevacion = fila
                         filaordenada = [fecha, hora, frecuencia, temperatura, presion, mca, observacion, cotapiezo, elevacion]
-                        hoja.append(filaordenada)
+                    hoja.append([filaordenada[i] for i in columnas])
                 cont += 1
         rutaexcel = resource_path("resources/workspace/dataequipos.xlsx")
         libro.save(rutaexcel)
@@ -757,8 +849,9 @@ class ExportarData():
                 mostrar_mensaje("Data Exportada", f"El Excel se ha guardado en: {archivo_destino}", "informacion")
             except Exception as e:
                 mostrar_mensaje("Error al Exportar", f"No se pudo guardar el Excel: {str(e)}", "advertencia")
+
     
-    def configurarCabeceraHojaPiezometroCuerda(hoja, infopiezo, proyectoname, namepiezo, logo, primerregistro=None):
+    def configurarCabeceraHojaPiezometroCuerda(hoja, infopiezo, proyectoname, namepiezo, logo, primerregistro=None, columnas=None):
         from openpyxl.styles import PatternFill, Border, Side, Font, Alignment
 
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
@@ -902,15 +995,15 @@ class ExportarData():
         # Fila de encabezados detallados -> fila 14 (fondo negro, texto blanco, borde blanco)
         encabezados = ["Fecha", "Hora", f"Frecuencia ({val(16, '')})", "Temperatura (°C)", "Presión (kPa)",
                     "mca (m)", "Observación", "Cota Piezométrica (msnm)", "Cota Superficie (msnm)"]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja.cell(row=14, column=col, value=encabezado)
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=14, column=pos, value=encabezados[idx])
             celda.font = Font(bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
             celda.fill = color_fondo
             celda.border = borde_blanco
 
-    def configurarCabeceraHojaPiezometroManual(hoja, infopiezo, proyectoname, namepiezo, logo, primerregistro=None):
-        # Definir colores, bordes, y otros atributos comunes
+    def configurarCabeceraHojaPiezometroManual(hoja, infopiezo, proyectoname, namepiezo, logo, primerregistro=None, columnas=None):        # Definir colores, bordes, y otros atributos comunes
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
         borde_negro = Border(
             left=Side(style="thin", color="000000"),
@@ -1026,16 +1119,18 @@ class ExportarData():
         fila_headers = fila_fin_datos + 1
         encabezados = ["Fecha", "Hora", "Nivel Piezométrico (m)", "Observación",
                     "Profundidad (m)", "Superficie (msnm)", "Cota Piezométrica (msnm)", "Nivel Vertical (m)"]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja.cell(row=fila_headers, column=col, value=encabezado)
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=fila_headers, column=pos, value=encabezados[idx])
             celda.font = Font(bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
             celda.fill = color_fondo
             celda.border = borde_blanco
 
-    def exportarExcelPluviometros(idproyecto, nameproyecto, idzona, pluviometrosmarcados):
+    def exportarExcelPluviometros(idproyecto, nameproyecto, idzona, pluviometrosmarcados, columnas=None):
         respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
         logo = respuesta[4]
+        columnas = sorted(columnas) if columnas else list(range(len(ExportarData.COLUMNAS_PLUVIO)))
         libro = Workbook()
         cont = 0
         for namepluvio, idinstrumento, idpluvio in pluviometrosmarcados:
@@ -1048,10 +1143,10 @@ class ExportarData():
                 else:
                     hoja = libro.create_sheet(title=namepluvio)
                 # Configurar la hoja (común para todas)
-                ExportarData.configurarCabeceraHojaPluviometro(hoja, infopluvio, nameproyecto, namepluvio, logo)
-                # Insertar datos en la tabla comenzando desde la fila 19
+                ExportarData.configurarCabeceraHojaPluviometro(hoja, infopluvio, nameproyecto, namepluvio, logo, columnas)
                 for fila in datospluvio:
-                    hoja.append(list(fila))
+                    fila = list(fila)
+                    hoja.append([fila[i] for i in columnas])
                 cont += 1
         rutaexcel = resource_path("resources/workspace/dataequipos.xlsx")
         libro.save(rutaexcel)
@@ -1066,7 +1161,7 @@ class ExportarData():
             except Exception as e:  # Captura cualquier excepción
                 mostrar_mensaje("Error al Exportar", f"No se pudo guardar el Excel: {str(e)}", "advertencia")
     
-    def configurarCabeceraHojaPluviometro(hoja, infopluvio, proyectoname, namepluvio, logo):
+    def configurarCabeceraHojaPluviometro(hoja, infopluvio, proyectoname, namepluvio, logo, columnas=None):
         # Definir colores, bordes, y otros atributos comunes
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
         borde_negro = Border(
@@ -1159,17 +1254,18 @@ class ExportarData():
         # Fila de encabezados detallados, pegada justo debajo de "Datos del equipo" (fila 13)
         fila_headers = 13
         encabezados = ["Fecha", "Hora", "Precipitación (mm)", "Observación"]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja[chr(64 + col) + str(fila_headers)]
-            celda.value = encabezado
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=fila_headers, column=pos, value=encabezados[idx])
             celda.font = Font(bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
             celda.fill = color_fondo
             celda.border = borde_blanco
     
-    def exportarExcelCeldasAsentamiento(idproyecto, nameproyecto, idzona, celdasmarcadas, fechaini, fechafin):
+    def exportarExcelCeldasAsentamiento(idproyecto, nameproyecto, idzona, celdasmarcadas, fechaini, fechafin, columnas=None):
         respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
         logo = respuesta[4]
+        columnas = sorted(columnas) if columnas else list(range(len(ExportarData.COLUMNAS_CELDA)))
         libro = Workbook()
         cont = 0
         for namecelda, idinstrumento, idcelda in celdasmarcadas:
@@ -1181,14 +1277,11 @@ class ExportarData():
                     hoja.title = namecelda
                 else:
                     hoja = libro.create_sheet(title=namecelda)
-                # Configurar la hoja (común para todas)
-                ExportarData.configurarCabeceraHojaCeldaAsentamiento(hoja, infocelda, nameproyecto, namecelda, logo)
-                # Insertar datos en la tabla comenzando desde la fila 12
+                ExportarData.configurarCabeceraHojaCeldaAsentamiento(hoja, infocelda, nameproyecto, namecelda, logo, columnas)
                 for fila in datoscelda:
-                    # fila viene como: Fecha, Hora, FrecDigits, FrecHz, Temperatura, Desplazamiento, Cota, Superficie, Observación
                     fecha, hora, frecdigits, frechz, temperatura, desplazamiento, cota, superficie, observacion = fila
                     filaordenada = [fecha, hora, frecdigits, frechz, temperatura, desplazamiento, observacion, cota, superficie]
-                    hoja.append(filaordenada)
+                    hoja.append([filaordenada[i] for i in columnas])
                 cont += 1
         rutaexcel = resource_path("resources/workspace/dataequipos.xlsx")
         libro.save(rutaexcel)
@@ -1203,7 +1296,7 @@ class ExportarData():
             except Exception as e:  # Captura cualquier excepción
                 mostrar_mensaje("Error al Exportar", f"No se pudo guardar el Excel: {str(e)}", "advertencia")
 
-    def configurarCabeceraHojaCeldaAsentamiento(hoja, infocelda, proyectoname, namecelda, logo):
+    def configurarCabeceraHojaCeldaAsentamiento(hoja, infocelda, proyectoname, namecelda, logo, columnas=None):
         # Definir colores, bordes, y otros atributos comunes
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
         borde_negro = Border(
@@ -1305,9 +1398,9 @@ class ExportarData():
         # Fila de encabezados detallados (fila 14, pegada al bloque de datos, sin espacio)
         encabezados = ["Fecha", "Hora", "Frecuencia (digits)", "Frecuencia (Hz)", "Temperatura (°C)",
                     "Asentamiento (m)", "Observación", "Asentamiento Cota (msnm)", "Superficie (msnm)"]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja[chr(64 + col) + "14"]
-            celda.value = encabezado
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=14, column=pos, value=encabezados[idx])
             celda.font = Font(bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
             celda.fill = color_fondo
@@ -1363,8 +1456,8 @@ class ExportarData():
         )
         centro = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-        # Ajustar el ancho de las columnas (A-E)
-        anchos = {"A": 20, "B": 20, "C": 20, "D": 18, "E": 18}
+        # Ajustar el ancho de las columnas (A-H): Fecha, Hora, Magnitud, Distancia, EJE 1-3, Observación
+        anchos = {"A": 20, "B": 20, "C": 20, "D": 18, "E": 14, "F": 14, "G": 14, "H": 28}
         for col, ancho in anchos.items():
             hoja.column_dimensions[col].width = ancho
 
@@ -1385,26 +1478,26 @@ class ExportarData():
         hoja.merge_cells("A1:A4")
         hoja.add_image(imagen)
 
-        # --- TÍTULO (B1:E4) ---
-        hoja.merge_cells("B1:E4")
+        # --- TÍTULO (B1:H4) ---
+        hoja.merge_cells("B1:H4")
         celda_titulo = hoja["B1"]
         celda_titulo.value = "FORMATO DE DATOS - ACELERÓGRAFOS"
         celda_titulo.font = Font(size=16, bold=True)
         celda_titulo.alignment = centro
 
         # --- NOTAS (fila 5 y 6) ---
-        hoja.merge_cells("A5:E5")
+        hoja.merge_cells("A5:H5")
         nota1 = hoja["A5"]
         nota1.value = "* Los datos no debe contener fórmulas y el Formato de fecha: día/mes/año completo (15/01/2020)."
         nota1.font = Font(size=9, bold=True)
 
-        hoja.merge_cells("A6:E6")
+        hoja.merge_cells("A6:H6")
         nota2 = hoja["A6"]
         nota2.value = "* El formato de hora: hh:mm:ss"
         nota2.font = Font(size=9, bold=True)
 
         # --- BLOQUE "DATOS DEL EQUIPO" (fila 8:9) ---
-        hoja.merge_cells("A8:E9")
+        hoja.merge_cells("A8:H9")
         celda_bloque = hoja["A8"]
         celda_bloque.value = "DATOS DEL EQUIPO"
         celda_bloque.font = Font(size=14, bold=True, color="FFFFFF")
@@ -1429,32 +1522,35 @@ class ExportarData():
             celda.alignment = centro
 
         # --- VALORES (fondo blanco) ---
+        # Orden de la tabla acelerografos: 0 id, 1 id_proyecto, 2 nombre, 3 este, 4 norte, 5 elevación, 6 estado
         hoja["B10"].value = namepluvio
         hoja["B10"].alignment = Alignment(horizontal="left", vertical="center")
-        hoja["B11"].value = val(4, 0)          # Este
+        hoja["B11"].value = val(3, 0)          # Este
         hoja["B11"].alignment = Alignment(horizontal="left", vertical="center")
 
-        hoja.merge_cells("D10:E10")
-        hoja["D10"].value = val(5, 0)          # Norte
+        hoja.merge_cells("D10:H10")
+        hoja["D10"].value = val(4, 0)          # Norte
         hoja["D10"].alignment = centro
 
-        hoja.merge_cells("D11:E11")
-        hoja["D11"].value = val(6, 0)          # Elevación
+        hoja.merge_cells("D11:H11")
+        hoja["D11"].value = val(5, 0)          # Elevación
         hoja["D11"].alignment = centro
 
         # --- Bordes NEGROS: bloque superior + celdas de VALORES ---
-        rangosceldas_negro = ["A1:A4", "B1:E4", "A5:E5", "A6:E6",
-                              "B10", "B11", "D10:E10", "D11:E11"]
+        rangosceldas_negro = ["A1:A4", "B1:H4", "A5:H5", "A6:H6",
+                              "B10", "B11", "D10:H10", "D11:H11"]
         for rango in rangosceldas_negro:
             ExportarData._aplicar_borde(hoja, rango, borde_negro)
 
         # --- Bordes BLANCOS: cabecera de bloque + ETIQUETAS ---
-        rangosceldas_blanco = ["A8:E9", "A10", "C10", "A11", "C11"]
+        rangosceldas_blanco = ["A8:H9", "A10", "C10", "A11", "C11"]
         for rango in rangosceldas_blanco:
             ExportarData._aplicar_borde(hoja, rango, borde_blanco)
 
         # --- Encabezados de la tabla (fila 12) ---
-        encabezados = ["Fecha", "Hora", "Magnitud", "Distancia (Km)", "Observación"]
+        # Mismo orden que devuelve mdlDataExportarAcelerografo y que usa la plantilla de carga
+        encabezados = ["Fecha", "Hora", "Magnitud", "Distancia (Km)",
+                       "EJE E-O", "EJE N-S", "EJE V", "Observación"]
         for col, encabezado in enumerate(encabezados, 1):
             celda = hoja.cell(row=12, column=col, value=encabezado)
             celda.font = Font(bold=True, color="FFFFFF")
@@ -1462,8 +1558,9 @@ class ExportarData():
             celda.fill = color_fondo
             celda.border = borde_blanco
 
-    def exportarZipSondajesTDR(idproyecto, nameproyecto, idzona, sondajesmarcados):
+    def exportarZipSondajesTDR(idproyecto, nameproyecto, idzona, sondajesmarcados, columnas=None):
         zip_filename = resource_path("resources/workspace/zipequipos.zip")
+        columnas = sorted(columnas) if columnas else list(range(len(ExportarData.COLUMNAS_TDR)))
         try:
             respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
             logo = respuesta[4]
@@ -1486,9 +1583,10 @@ class ExportarData():
                                 else:
                                     sheet = workbook.create_sheet(title=nombretitle)
                                 # Configurar cabecera y datos
-                                ExportarData.configurarCabeceraHojaSondajetdr(sheet, info, nameproyecto, nombretdr, logo)
+                                ExportarData.configurarCabeceraHojaSondajetdr(sheet, info, nameproyecto, nombretdr, logo, columnas)
                                 for fila in dataencabeza:
-                                    sheet.append(list(fila))
+                                    fila = list(fila)
+                                    sheet.append([fila[i] for i in columnas])
                         # Guardar en memoria
                         excel_stream = io.BytesIO()
                         workbook.save(excel_stream)
@@ -1506,7 +1604,7 @@ class ExportarData():
         except Exception as e:
             mostrar_mensaje("Error al Exportar", f"No se pudo guardar el ZIP: {str(e)}", "advertencia")
     
-    def configurarCabeceraHojaSondajetdr(hoja, infotdr, proyectoname, nametdr, logo):
+    def configurarCabeceraHojaSondajetdr(hoja, infotdr, proyectoname, nametdr, logo, columnas=None):
         # Definir colores, bordes, y otros atributos comunes
         color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
         borde_negro = Border(
@@ -1602,9 +1700,9 @@ class ExportarData():
         # Fila de encabezados detallados (fila 14, pegada al bloque de datos, sin espacio)
         fila_headers = 14
         encabezados = ["Fecha", "Hora", "Profundidad (m)", "Impedancia", "Observación"]
-        for col, encabezado in enumerate(encabezados, 1):
-            celda = hoja[chr(64 + col) + str(fila_headers)]
-            celda.value = encabezado
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            celda = hoja.cell(row=fila_headers, column=pos, value=encabezados[idx])
             celda.font = Font(bold=True, color="FFFFFF")
             celda.alignment = Alignment(horizontal="center", vertical="center")
             celda.fill = color_fondo
@@ -1755,6 +1853,128 @@ class ExportarData():
             celda.fill = color_fondo
             celda.border = borde_blanco
 
+    def exportarExcelVoladuras(idproyecto, nameproyecto, idzona, voladurasmarcadas, fechaini, fechafin, columnas=None):
+        respuesta = EmpresaConfiguracion.obtenerDataEmpresa()
+        logo = respuesta[4]
+        columnas = sorted(columnas) if columnas else list(range(len(ExportarData.COLUMNAS_VOLADURA)))
+        libro = Workbook()
+        cont = 0
+        for namevol, idinstrumento, idvol in voladurasmarcadas:
+            filas = VoladuraController.ctrlObtenerDataVoladuras(idproyecto, [idvol])
+            if not filas:
+                continue
+            # fila: ('VOLADURA', nombre, 'YYYY-MM-DD HH:MM:SS', ubicacion, cota, observacion, estado, id_detalle)
+            datos = []
+            for f in filas:
+                fechahora = str(f[2])
+                if f[6] != "Activo":
+                    continue
+                if not (fechaini <= fechahora <= fechafin):
+                    continue
+                fecha, hora = fechahora.split(" ")
+                a, m, d = fecha.split("-")
+                cota = None if f[4] is None else float(f[4])
+                datos.append([f"{d}/{m}/{a}", hora, f[3], cota, f[5]])
+            if not datos:
+                continue
+            info = VoladuraController.ctrlObtenerInfoVoladura(idinstrumento)
+            comentario = info[3] if info and info[3] else ""
+            titulo = "".join(c for c in str(namevol) if c not in '[]:*?/\\')[:31] or f"Voladura{cont + 1}"
+            if cont == 0:
+                hoja = libro.active
+                hoja.title = titulo
+            else:
+                hoja = libro.create_sheet(title=titulo)
+            ExportarData.configurarCabeceraHojaVoladura(hoja, nameproyecto, namevol, comentario, logo, columnas)
+            for fila in datos:
+                hoja.append([fila[i] for i in columnas])
+            cont += 1
+
+        if cont == 0:
+            mostrar_mensaje("Sin Datos", "No hay lecturas en el rango seleccionado.", "advertencia")
+            return
+        rutaexcel = resource_path("resources/workspace/dataequipos.xlsx")
+        libro.save(rutaexcel)
+        archivo_destino, _ = QFileDialog.getSaveFileName(None, "Guardar Excel en", "Voladuras", "Archivos de Excel (*.xlsx);;Todos los archivos (*)")
+        if archivo_destino:
+            if not archivo_destino.lower().endswith('.xlsx'):
+                archivo_destino += '.xlsx'
+            try:
+                shutil.copy(rutaexcel, archivo_destino)
+                mostrar_mensaje("Data Exportada", f"El Excel se ha guardado en: {archivo_destino}", "informacion")
+            except Exception as e:
+                mostrar_mensaje("Error al Exportar", f"No se pudo guardar el Excel: {str(e)}", "advertencia")
+
+    def configurarCabeceraHojaVoladura(hoja, proyectoname, namevol, comentario, logo, columnas=None):
+        color_fondo = PatternFill(start_color="000000", end_color="000000", fill_type="solid")
+        lado_n = Side(style="thin", color="000000")
+        lado_b = Side(style="thin", color="FFFFFF")
+        borde_negro = Border(left=lado_n, right=lado_n, top=lado_n, bottom=lado_n)
+        borde_blanco = Border(left=lado_b, right=lado_b, top=lado_b, bottom=lado_b)
+        centro = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+        for col, ancho in {"A": 20, "B": 14, "C": 22, "D": 16, "E": 30}.items():
+            hoja.column_dimensions[col].width = ancho
+        for row in range(1, 5):
+            hoja.row_dimensions[row].height = 25
+
+        if logo:
+            imagen = ExcelImage(MetodosGenerales.convertirBlobImagen(logo))
+        else:
+            imagen = ExcelImage(resource_path("resources/logo.png"))
+        imagen.width = 132
+        imagen.height = 132
+        imagen.anchor = "A1"
+        hoja.merge_cells("A1:A4")
+        hoja.add_image(imagen)
+
+        hoja.merge_cells("B1:E4")
+        t = hoja["B1"]
+        t.value = f"FORMATO DE DATOS - VOLADURAS - {proyectoname.upper()}"
+        t.font = Font(size=16, bold=True)
+        t.alignment = centro
+
+        hoja.merge_cells("A5:E5")
+        hoja["A5"].value = "* Los datos no debe contener fórmulas y el Formato de fecha: día/mes/año completo."
+        hoja["A5"].font = Font(size=9, bold=True)
+        hoja.merge_cells("A6:E6")
+        hoja["A6"].value = "* El formato de hora: hh:mm:ss"
+        hoja["A6"].font = Font(size=9, bold=True)
+
+        hoja.merge_cells("A8:E9")
+        b = hoja["A8"]
+        b.value = "DATOS DE LA VOLADURA"
+        b.font = Font(size=13, bold=True, color="FFFFFF")
+        b.alignment = centro
+        b.fill = color_fondo
+
+        # Misma estructura que el formato de carga: C10 = nombre, C11 = comentario
+        for fila, etiqueta, valor in [(10, "Nombre:", namevol), (11, "Comentario:", comentario)]:
+            hoja.merge_cells(f"A{fila}:B{fila}")
+            lbl = hoja[f"A{fila}"]
+            lbl.value = etiqueta
+            lbl.font = Font(bold=True, color="FFFFFF")
+            lbl.fill = color_fondo
+            lbl.alignment = centro
+            hoja.merge_cells(f"C{fila}:E{fila}")
+            v = hoja[f"C{fila}"]
+            v.value = valor
+            v.alignment = centro
+
+        for rango in ["A1:A4", "B1:E4", "A5:E5", "A6:E6", "C10:E10", "C11:E11"]:
+            ExportarData._aplicar_borde(hoja, rango, borde_negro)
+        for rango in ["A8:E9", "A10:B10", "A11:B11"]:
+            ExportarData._aplicar_borde(hoja, rango, borde_blanco)
+
+        encabezados = ["Fecha", "Hora", "Ubicación", "Cota (msnm)", "Observación"]
+        columnas = sorted(columnas) if columnas else list(range(len(encabezados)))
+        for pos, idx in enumerate(columnas, 1):
+            c = hoja.cell(row=12, column=pos, value=encabezados[idx])
+            c.font = Font(bold=True, color="FFFFFF")
+            c.alignment = centro
+            c.fill = color_fondo
+            c.border = borde_blanco
+
     def descargarFormatoExcel(tipo):
         if tipo == "prisma":
             rutaexcel = resource_path("resources/formatos/FormatoPrismas.xlsx")
@@ -1777,6 +1997,9 @@ class ExportarData():
         elif tipo == "sondaje":
             rutaexcel = resource_path("resources/formatos/FormatoTDR.xlsx")
             nombrearchivo = "FormatoTDR.xlsx"
+        elif tipo == "voladura":
+            rutaexcel = resource_path("resources/formatos/FormatoVoladuras.xlsx")
+            nombrearchivo = "FormatoVoladuras.xlsx"
         else:
             rutaexcel = resource_path("resources/formatos/FormatoAcelerografos.xlsx")
             nombrearchivo = "FormatoAcelerografos.xlsx"

@@ -164,7 +164,7 @@ class ConfigurarEstratos:
 
         # Función para manejar el evento de confirmar
         def confirm():
-            selected_component_id = component_combo.currentData()  # Obtener el ID del componente seleccionado
+            selected_component_id = component_combo.currentData()
             data = []
 
             for row in range(table.rowCount()):
@@ -176,19 +176,20 @@ class ConfigurarEstratos:
                     color_button = table.cellWidget(row, 1)
                     color = color_button.palette().button().color().name()
                     data.append({
-                        "id": table.item(row, 0).data(Qt.UserRole) if table.item(row, 0) else None,  # Obtener el ID del estrato si existe
+                        "id": nombre_item.data(Qt.UserRole),
                         "nombre": nombre_item.text(),
                         "color": color,
                         "rango_minimo": min_spinbox.value(),
                         "rango_maximo": max_spinbox.value()
                     })
 
-            # Guardar los datos en la base de datos
             success = EstratoController.ctrlGuardarEstratosInstrumentacion(proyectoid, selected_component_id, data)
             if success:
+                mostrar_mensaje("Guardado", "Se guardó el estrato.", 'info')  # <-- ventana de éxito
                 load_estratos()
             else:
                 mostrar_mensaje("Error", "Error al guardar estrato", 'error')
+
 
         # Conectar el botón Confirmar a la función confirm
         confirm_button.clicked.connect(confirm)

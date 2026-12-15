@@ -1272,7 +1272,7 @@ class PiezometroModel:
             SELECT it.id_instrumentacion, p.nombre_piezometro, d.fecha_piezometro, p.tipo_piezometro,
             CAST(DATEDIFF(SECOND, FIRST_VALUE(d.fecha_piezometro) OVER (PARTITION BY p.nombre_piezometro ORDER BY d.fecha_piezometro), d.fecha_piezometro) AS FLOAT) / 86400.0 AS dias,
             CAST(DATEDIFF(SECOND, FIRST_VALUE(d.fecha_piezometro) OVER (PARTITION BY p.nombre_piezometro ORDER BY d.fecha_piezometro), d.fecha_piezometro) AS FLOAT) / 3600.0 AS horas,
-            d.medida_piezometro, p.stickup_piezometro, p.fundacion_piezometro,
+            d.medida_piezometro, p.stickup_piezometro, p.fundacion_piezometro, p.elevacion_piezometro AS instalacion,
             COALESCE(
                 (SELECT TOP 1 c2.nivel_cota FROM cotas_piezometricas c2 WHERE c2.id_piezometro = d.id_piezometro 
                 AND c2.tipo_piezometro = 'PVC' AND c2.fecha_cota <= d.fecha_piezometro ORDER BY c2.fecha_cota DESC),
@@ -1298,8 +1298,13 @@ class PiezometroModel:
                     FIRST_VALUE(medida_piezometro) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_piezometro))
                 ELSE 
                     medida_piezometro - FIRST_VALUE(medida_piezometro) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_piezometro)
-            END * ? AS acumulado, fundacion_piezometro, elevacion, tipo_equipo, id_equipo
-        FROM cte_cota ORDER BY nombre_piezometro ASC, fecha_piezometro ASC;"""
+            END * ? AS acumulado, fundacion_piezometro, elevacion,
+                ((CASE
+                    WHEN tipo_piezometro = 1 THEN stickup_piezometro + elevacion - medida_piezometro
+                    ELSE medida_piezometro
+                END) - instalacion) / 101.97 AS presion_poros,
+                tipo_equipo, id_equipo
+            FROM cte_cota ORDER BY nombre_piezometro ASC, fecha_piezometro ASC;"""
         try:
             conn = Connection.connectionDB()
             cur = conn.cursor()
@@ -1328,7 +1333,7 @@ class PiezometroModel:
             SELECT it.id_instrumentacion, p.nombre_piezometro, d.fecha_piezometro, p.tipo_piezometro,
             CAST(DATEDIFF(SECOND, FIRST_VALUE(d.fecha_piezometro) OVER (PARTITION BY p.nombre_piezometro ORDER BY d.fecha_piezometro), d.fecha_piezometro) AS FLOAT) / 86400.0 AS dias,
             CAST(DATEDIFF(SECOND, FIRST_VALUE(d.fecha_piezometro) OVER (PARTITION BY p.nombre_piezometro ORDER BY d.fecha_piezometro), d.fecha_piezometro) AS FLOAT) / 3600.0 AS horas,
-            d.medida_piezometro, p.stickup_piezometro, p.fundacion_piezometro,
+            d.medida_piezometro, p.stickup_piezometro, p.fundacion_piezometro, p.elevacion_piezometro AS instalacion,
             COALESCE(
                 (SELECT TOP 1 c2.nivel_cota FROM cotas_piezometricas c2 WHERE c2.id_piezometro = d.id_piezometro 
                 AND c2.tipo_piezometro = 'PVC' AND c2.fecha_cota <= d.fecha_piezometro ORDER BY c2.fecha_cota DESC),
@@ -1354,8 +1359,13 @@ class PiezometroModel:
                     FIRST_VALUE(medida_piezometro) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_piezometro))
                 ELSE 
                     medida_piezometro - FIRST_VALUE(medida_piezometro) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_piezometro)
-            END * ? AS acumulado, fundacion_piezometro, elevacion, tipo_equipo, id_equipo
-        FROM cte_cota ORDER BY nombre_piezometro ASC, fecha_piezometro ASC;"""
+            END * ? AS acumulado, fundacion_piezometro, elevacion,
+                ((CASE
+                    WHEN tipo_piezometro = 1 THEN stickup_piezometro + elevacion - medida_piezometro
+                    ELSE medida_piezometro
+                END) - instalacion) / 101.97 AS presion_poros,
+                tipo_equipo, id_equipo
+            FROM cte_cota ORDER BY nombre_piezometro ASC, fecha_piezometro ASC;"""
         try:
             conn = Connection.connectionDB()
             cur = conn.cursor()
@@ -1429,7 +1439,12 @@ class PiezometroModel:
 				   AND c2.tipo_piezometro = 'PCV' AND c2.fecha_cota <= pzcd.fecha_cuerda ORDER BY c2.fecha_cota DESC),
 				(SELECT TOP 1 c3.nivel_cota FROM cotas_piezometricas c3 WHERE c3.id_piezometro = pzc.id_piezometro 
 				   AND c3.tipo_piezometro = 'PCV' ORDER BY c3.fecha_cota ASC)
-			) AS superficie, t.tipo_equipo, pzc.unidad_lectura
+			) AS superficie,
+            (CASE
+                WHEN pzc.tipo_piezometro = 1 THEN pzcd.medida_calculada
+                ELSE pzcd.medida_calculada - pzc.elevacion_piezometro
+            END / COALESCE(NULLIF(pzc.factor_conversion, 0), 101.97)) AS presion_poros,
+            t.tipo_equipo, pzc.unidad_lectura
         FROM piezometrocuerdas pzc INNER JOIN {tabla} pzcd ON pzc.id_piezometro = pzcd.id_piezometro 
         INNER JOIN instrumentacion t ON pzc.id_piezometro = t.id_equipo
         INNER JOIN componentes c ON t.id_componente = c.id_componente
@@ -1480,7 +1495,9 @@ class PiezometroModel:
             (instalacion + (presion_barometrica * factor_conversion)) AS nivel_agua,
             (COALESCE(presion_barometrica - LAG(presion_barometrica) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_cuerda), 0) * factor_conversion) * ? AS incremental,
             (presion_barometrica * factor_conversion) * ? AS acumulado, fundacion_piezometro,
-            superficie, tipo_equipo, unidad_lectura
+            superficie,
+            presion_barometrica AS presion_poros,
+            tipo_equipo, unidad_lectura
         FROM piezometros ORDER BY nombre_piezometro ASC, fecha_cuerda ASC;"""
         try:
             conn = Connection.connectionDB()
@@ -1537,7 +1554,12 @@ class PiezometroModel:
 				   AND c2.tipo_piezometro = 'PCV' AND c2.fecha_cota <= pzcd.fecha_cuerda ORDER BY c2.fecha_cota DESC),
 				(SELECT TOP 1 c3.nivel_cota FROM cotas_piezometricas c3 WHERE c3.id_piezometro = pzc.id_piezometro 
 				   AND c3.tipo_piezometro = 'PCV' ORDER BY c3.fecha_cota ASC)
-			) AS superficie, t.tipo_equipo, pzc.unidad_lectura
+			) AS superficie,
+            (CASE
+                WHEN pzc.tipo_piezometro = 1 THEN pzcd.medida_calculada
+                ELSE pzcd.medida_calculada - pzc.elevacion_piezometro
+            END / COALESCE(NULLIF(pzc.factor_conversion, 0), 101.97)) AS presion_poros,
+            t.tipo_equipo, pzc.unidad_lectura
         FROM piezometrocuerdas pzc INNER JOIN {tabla} pzcd ON pzc.id_piezometro = pzcd.id_piezometro 
         INNER JOIN instrumentacion t ON pzc.id_piezometro = t.id_equipo
         INNER JOIN componentes c ON t.id_componente = c.id_componente
@@ -1588,7 +1610,9 @@ class PiezometroModel:
             (instalacion + (presion_barometrica * factor_conversion)) AS nivel_agua,
             (COALESCE(presion_barometrica - LAG(presion_barometrica) OVER (PARTITION BY nombre_piezometro ORDER BY fecha_cuerda), 0) * factor_conversion) * ? AS incremental,
             (presion_barometrica * factor_conversion) * ? AS acumulado, fundacion_piezometro,
-            superficie, tipo_equipo, unidad_lectura
+            superficie,
+            presion_barometrica AS presion_poros,
+            tipo_equipo, unidad_lectura
         FROM piezometros ORDER BY nombre_piezometro ASC, fecha_cuerda ASC;"""
         try:
             conn = Connection.connectionDB()

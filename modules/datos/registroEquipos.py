@@ -19,6 +19,7 @@ from controllers.PluviometroController import PluviometroController
 from controllers.TerrenoController import TerrenoController
 from controllers.EquipoController import EquipoController
 from utils.shared.arbolmarcado import TreeCheckbox
+from controllers.VoladuraController import VoladuraController
 
 class RegistroEquipos:
     
@@ -301,17 +302,38 @@ class RegistroEquipos:
         norte = dialogoAcelerografo.findChild(QLineEdit, 'input_norte')
         cota = dialogoAcelerografo.findChild(QLineEdit, 'input_cota')
         lblrespuesta = dialogoAcelerografo.findChild(QLabel, "label_mensaje")
+        botonGuardarData = dialogoAcelerografo.findChild(QPushButton, "btn_guardar")
+        nombreXML = dialogoAcelerografo.findChild(QLineEdit, 'input_nombre_xml')
+        botonSubirXML = dialogoAcelerografo.findChild(QPushButton, "btn_cargar_xml")
+        combo_estado_acel = dialogoAcelerografo.findChild(QComboBox, "combo_estado_acel")
+        combo_tipo = dialogoAcelerografo.findChild(QComboBox, "combo_tipo")
+
         RegistroEquipos.llenar_componentes_combo(proyecto_id, comboComponente)
         validator = QDoubleValidator()
         este.setValidator(validator)
         norte.setValidator(validator)
         cota.setValidator(validator)
-        botonGuardarData = dialogoAcelerografo.findChild(QPushButton, "btn_guardar")
-        nombreXML = dialogoAcelerografo.findChild(QLineEdit, 'input_nombre_xml')
-        botonSubirXML = dialogoAcelerografo.findChild(QPushButton, "btn_cargar_xml")
-        combo_estado_acel = dialogoAcelerografo.findChild(QComboBox, "combo_estado_acel")
+
+        # Estados
         combo_estado_acel.addItem("Operativo", 1)
         combo_estado_acel.addItem("Inoperativo", 0)
+
+        # Tipos
+        combo_tipo.addItem("Magnitud", "MAGNITUD")
+        combo_tipo.addItem("XML", "XML")
+        combo_tipo.addItem("FTP/API", "FTP_API")
+
+        def _al_cambiar_tipo():
+            es_xml = combo_tipo.currentData() == "XML"
+            botonSubirXML.setEnabled(es_xml)
+            nombreXML.setEnabled(es_xml)
+            if not es_xml:
+                nombreXML.clear()
+
+        combo_tipo.currentIndexChanged.connect(_al_cambiar_tipo)
+        combo_tipo.setCurrentIndex(0)   # "Magnitud" por defecto
+        _al_cambiar_tipo()
+
         def subirXML():
             # Abrir diálogo para seleccionar archivo
             file_dialog = QFileDialog()
@@ -319,53 +341,62 @@ class RegistroEquipos:
             if file_path:
                 # Mostrar el nombre del archivo en el QLineEdit
                 nombreXML.setText(file_path)
+
         def guardarInfoAcelero():
             componente = comboComponente.currentData()
-            nombre = nombreacelero.text()
+            nombre = nombreacelero.text().strip()
             coorx = este.text()
             coory = norte.text()
             coorz = cota.text()
             archivo_xml = nombreXML.text()
             estado = combo_estado_acel.currentData()
-            if nombre:
-                datos = [nombre, coorx, coory, coorz, componente, estado]
-                respuesta, id_acelerografo = AcelerografoController.ctrlRegistrarAcelerografo(proyecto_id, datos)
-                if respuesta == "NO":
-                    lblrespuesta.setText("El equipo ya existe.")
-                    lblrespuesta.setStyleSheet("color: orange;")
-                elif respuesta == "SI":
-                    if archivo_xml:
-                        carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{proyecto_id}/{id_acelerografo}')
-                        # Verificar si la carpeta de destino existe, si no, créala
-                        if not os.path.exists(carpeta_destino):
-                            os.makedirs(carpeta_destino)
-                        # Ruta completa del archivo XML de destino
-                        destino_xml = os.path.join(carpeta_destino, os.path.basename(archivo_xml))
-                        try:
-                            # Copiar el archivo XML a la nueva ruta
-                            shutil.copy(archivo_xml, destino_xml)
-                            lblrespuesta.setText("Acelerógrafo registrado exitosamente.")
-                            lblrespuesta.setStyleSheet("color: green;")
-                            # Limpiar los inputs
-                            nombreacelero.clear()
-                            este.setText("0")
-                            norte.setText("0")
-                            cota.setText("0")
-                            nombreXML.clear()
-                        except Exception as e:
-                            lblrespuesta.setText(f"Registrado, error al copiar el archivo XML: {e}")
-                            lblrespuesta.setStyleSheet("color: orange;")
-                    else:
+            tipo = combo_tipo.currentData()
+
+            if not nombre:
+                lblrespuesta.setText("El nombre no debe ir vacío.")
+                lblrespuesta.setStyleSheet("color: red;")
+                return
+            if tipo == "XML" and not archivo_xml:
+                lblrespuesta.setText("Seleccione el archivo XML.")
+                lblrespuesta.setStyleSheet("color: orange;")
+                return
+
+            # Orden que espera el modelo:
+            # [0] nombre, [1] este, [2] norte, [3] elevación, [4] componente, [5] estado, [6] tipo
+            datos = [nombre, coorx, coory, coorz, componente, estado, tipo]
+            respuesta, id_acelero = AcelerografoController.ctrlRegistrarAcelerografo(proyecto_id, datos)
+
+            if respuesta == "NO":
+                lblrespuesta.setText("El equipo ya existe.")
+                lblrespuesta.setStyleSheet("color: orange;")
+            elif respuesta == "SI":
+                if archivo_xml and tipo == "XML":
+                    carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{proyecto_id}/{id_acelero}')
+                    os.makedirs(carpeta_destino, exist_ok=True)
+                    destino_xml = os.path.join(carpeta_destino, os.path.basename(archivo_xml))
+                    try:
+                        shutil.copy(archivo_xml, destino_xml)
                         lblrespuesta.setText("Acelerógrafo registrado exitosamente.")
                         lblrespuesta.setStyleSheet("color: green;")
-                        # Limpiar los inputs
                         nombreacelero.clear()
                         este.setText("0")
                         norte.setText("0")
                         cota.setText("0")
+                        nombreXML.clear()
+                    except Exception as e:
+                        lblrespuesta.setText(f"Registrado, error al copiar el archivo XML: {e}")
+                        lblrespuesta.setStyleSheet("color: orange;")
                 else:
-                    lblrespuesta.setText("Error al registrar el acelerógrafo.")
-                    lblrespuesta.setStyleSheet("color: red;")
+                    lblrespuesta.setText("Acelerógrafo registrado exitosamente.")
+                    lblrespuesta.setStyleSheet("color: green;")
+                    nombreacelero.clear()
+                    este.setText("0")
+                    norte.setText("0")
+                    cota.setText("0")
+            else:
+                lblrespuesta.setText("Error al registrar el acelerógrafo.")
+                lblrespuesta.setStyleSheet("color: red;")
+
         # conectar botones
         botonSubirXML.clicked.connect(subirXML)
         botonGuardarData.clicked.connect(guardarInfoAcelero)
@@ -427,7 +458,66 @@ class RegistroEquipos:
 
         botonguardar.clicked.connect(guardarNuevoPluviometro)
         dialogopluviometros.exec()
-    
+
+    ###############################Voladuras########################################
+    def mostrarDialogoRegistroVoladuras(main, proyecto_id):
+        loaderLoading = QUiLoader()
+        ui_file_path = resource_path("ui/nuevavoladura.ui")
+        ui_file = loaderLoading.load(ui_file_path, None)
+        dialogovoladuras = QDialog()
+        dialogovoladuras.setWindowTitle("Nueva Voladura")
+        layout_procesar_data = QVBoxLayout()
+        layout_procesar_data.addWidget(ui_file)
+        dialogovoladuras.setLayout(layout_procesar_data)
+        # Obtener elementos para interactuar
+        comboComponente = dialogovoladuras.findChild(QComboBox, "cb_lista_componentes")
+        nombreVoladura = dialogovoladuras.findChild(QLineEdit, "input_nombre")
+        codigoVoladura = dialogovoladuras.findChild(QLineEdit, "input_codigo")
+        comentarioVoladura = dialogovoladuras.findChild(QTextEdit, "input_comentario")
+        botonguardar = dialogovoladuras.findChild(QPushButton, "btn_registrar")
+        lblrespuesta = dialogovoladuras.findChild(QLabel, "label_mensaje")
+        estado_voladura = dialogovoladuras.findChild(QComboBox, "estado_pluvio")
+        estado_voladura.addItem("Operativo", 1)
+        estado_voladura.addItem("Inoperativo", 0)
+
+        RegistroEquipos.llenar_componentes_combo(proyecto_id, comboComponente)
+        def guardarNuevaVoladura():
+            componente = comboComponente.currentData()
+            nombrezona = comboComponente.currentText()
+            nombre = nombreVoladura.text()
+            codigo = codigoVoladura.text()
+            comentario = comentarioVoladura.toPlainText()
+            estado = estado_voladura.currentData()
+            if nombre:
+                datos = [nombre, codigo, comentario, estado, componente]
+                respuesta = VoladuraController.ctrlGuardarNuevaVoladura(proyecto_id, datos)
+                if respuesta == "NO":
+                    lblrespuesta.setText("El equipo ya existe.")
+                    lblrespuesta.setStyleSheet("color: orange;")
+                elif respuesta:
+                    lblrespuesta.setText("Voladura registrada exitosamente.")
+                    lblrespuesta.setStyleSheet("color: green;")
+                    nombreVoladura.clear()
+                    codigoVoladura.clear()
+                    comentarioVoladura.clear()
+                    # actualizar árbol de Datos
+                    if respuesta is not True:  # es el id de instrumentacion
+                        equipo = InterfazController.ctrlListarComponenteVoladura(respuesta)
+                        if equipo:
+                            treewidgetdatos = main.findChild(QTreeWidget, "tree_actual_datos")
+                            TreeCheckbox.crearNuevoGrupoCheckboxesSimple(
+                                treewidgetdatos, nombrezona, componente, proyecto_id,
+                                "Voladuras", "12", equipo, "voladura")
+                else:
+                    lblrespuesta.setText("Error al registrar la Voladura.")
+                    lblrespuesta.setStyleSheet("color: red;")
+            else:
+                lblrespuesta.setText("El nombre no debe ir vacío.")
+                lblrespuesta.setStyleSheet("color: red;")
+
+        botonguardar.clicked.connect(guardarNuevaVoladura)
+        dialogovoladuras.exec()
+
     ###############################Cotas Terreno########################################    
     def mostrarDialogoRegistroCotaTerreno(proyecto_id):
         loaderLoading = QUiLoader()        
@@ -1064,4 +1154,3 @@ class RegistroEquipos:
         for clave, valor in reemplazos.items():
             formula_sql = re.sub(r'\b' + re.escape(clave) + r'\b', valor, formula_sql)
         return formula_sql
-    

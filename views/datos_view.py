@@ -1,6 +1,8 @@
-from PySide6.QtWidgets import (QMenu, QTreeWidget, QPushButton, QTableView, QDialog, QFormLayout, QLineEdit, QDialogButtonBox, QMessageBox, QLabel, QComboBox)
-from PySide6.QtCore import Qt, QThread, Signal, QTimer
-from PySide6.QtGui import QAction, QDoubleValidator
+import os
+from PySide6.QtWidgets import (QMenu, QTreeWidget, QPushButton, QTableView, QDialog, QFormLayout, QLineEdit,
+                               QDialogButtonBox, QMessageBox, QLabel, QComboBox, QFileDialog, QHBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QThread, Signal, QTimer, QUrl
+from PySide6.QtGui import QAction, QDoubleValidator, QDesktopServices
 from utils.shared.loading import LoadingView
 from utils.common.alertas import mostrar_mensaje
 from utils.common.metodosGenerales import MetodosGenerales
@@ -16,6 +18,7 @@ from controllers.AcelerografoController import AcelerografoController
 from controllers.TDRController import TDRController
 from controllers.TerrenoController import TerrenoController
 from services.security.session import Session
+from controllers.VoladuraController import VoladuraController
 
 class DatosView:
     main = None
@@ -110,8 +113,11 @@ class DatosView:
             PiezometrosView.reiniciarVistaPiezometros(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
         elif tipoequipo == "Pluviómetro":
             VisorView.reiniciarVistaVisor(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            DesplazamientoView.reiniciarVistaDesplazamiento(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
             VelocidadView.reiniciarVistaVelocidad(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
             PiezometrosView.reiniciarVistaPiezometros(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            CeldasView.reiniciarVistaCeldas(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            AnalisisView.reiniciarVistaAnalisis(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
         elif tipoequipo == "Cotaterreno":
             PiezometrosView.reiniciarVistaPiezometros(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
         elif tipoequipo == "Celda":
@@ -125,6 +131,12 @@ class DatosView:
             SondajetdrView.reiniciarVistaTDR(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
         elif tipoequipo == "Adicional":
             VisorView.reiniciarVistaVisor(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+        elif tipoequipo == "Voladura":
+            DesplazamientoView.reiniciarVistaDesplazamiento(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            VelocidadView.reiniciarVistaVelocidad(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            PiezometrosView.reiniciarVistaPiezometros(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            CeldasView.reiniciarVistaCeldas(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
+            AnalisisView.reiniciarVistaAnalisis(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)        
         else:
             VisorView.reiniciarVistaVisor(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
             DesplazamientoView.reiniciarVistaDesplazamiento(DatosView.main, DatosView.idproyecto, DatosView.nameproyecto)
@@ -212,6 +224,9 @@ class DatosView:
         # Acelerografos
         btnAcelerografo = QPushButton()
         btnAcelerografo.setText("Acelerógrafos")
+        # Voladuras
+        btnVoladuras = QPushButton()
+        btnVoladuras.setText("Voladuras")
         # Añadir los campos al layout
         tituloLabel.setAlignment(Qt.AlignCenter)
         layout.addRow(tituloLabel)
@@ -219,6 +234,7 @@ class DatosView:
         layout.addRow(btnCeldas, btnPiezomanual)
         layout.addRow(btnPluviometro, btnCotas)
         layout.addRow(btnSondajes, btnAcelerografo)
+        layout.addRow(btnVoladuras)
         # Conectar los botones a las funciones correspondientes
         btnPrismas.clicked.connect(lambda: ExportarData.descargarFormatoExcel("prisma"))
         btnPiezocuerda.clicked.connect(lambda: ExportarData.descargarFormatoExcel("cuerda"))
@@ -228,6 +244,7 @@ class DatosView:
         btnCotas.clicked.connect(lambda: ExportarData.descargarFormatoExcel("cota"))
         btnSondajes.clicked.connect(lambda: ExportarData.descargarFormatoExcel("sondaje"))
         btnAcelerografo.clicked.connect(lambda: ExportarData.descargarFormatoExcel("acelero"))
+        btnVoladuras.clicked.connect(lambda: ExportarData.descargarFormatoExcel("voladura"))
         # Mostrar el diálogo
         dialog.setLayout(layout)
         dialog.exec()
@@ -257,7 +274,7 @@ class DatosView:
                 if fechainicial and fechafinal:
                     ExportarData.validarExportarDataEquipos(DatosView.idproyecto, DatosView.nameproyecto, idzona, tipo, equipos, fechainicial, fechafinal)
                 else:
-                    if tipo == "Inclinómetros" or tipo == "Pluviómetros" or tipo == "TDR" or tipo == "Cotas de Terreno":
+                    if tipo in ("Inclinómetros", "Pluviómetros", "TDR", "Cotas de Terreno", "Voladuras"):
                         ExportarData.validarExportarDataEquipos(DatosView.idproyecto, DatosView.nameproyecto, idzona, tipo, equipos)
         else:
             mostrar_mensaje("Sin Datos", "No hay datos para exportar.", "advertencia")
@@ -373,11 +390,14 @@ class DatosView:
                 fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
                 magnitud = table.model().data(table.model().index(row, 3), Qt.DisplayRole)
                 distancia = table.model().data(table.model().index(row, 4), Qt.DisplayRole)
-                observa = table.model().data(table.model().index(row, 8), Qt.DisplayRole)
-                estado = table.model().data(table.model().index(row, 9), Qt.DisplayRole)
-                iddetalle = table.model().data(table.model().index(row, 10), Qt.DisplayRole)
+                eje_x = table.model().data(table.model().index(row, 5), Qt.DisplayRole)
+                eje_y = table.model().data(table.model().index(row, 6), Qt.DisplayRole)
+                eje_z = table.model().data(table.model().index(row, 7), Qt.DisplayRole)
+                observa = table.model().data(table.model().index(row, 11), Qt.DisplayRole)
+                estado = table.model().data(table.model().index(row, 12), Qt.DisplayRole)
+                iddetalle = table.model().data(table.model().index(row, 13), Qt.DisplayRole)
                 tablasql = f"acelerografo_detalle{DatosView.idproyecto}"
-                DatosView.generarMenuTablaAcelerografos(position, table, nombre, fecha, magnitud, distancia, observa, estado, iddetalle, tablasql)
+                DatosView.generarMenuTablaAcelerografos(position, table, nombre, fecha, magnitud, distancia, eje_x, eje_y, eje_z, observa, estado, iddetalle, tablasql)
             elif tipo == 'TDR':
                 nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
                 fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
@@ -387,6 +407,14 @@ class DatosView:
                 iddetalle = table.model().data(table.model().index(row, 9), Qt.DisplayRole)
                 tablasql = f"sondajetdr_detalle{DatosView.idproyecto}"
                 DatosView.generarMenuTablaSondajestdr(position, table, nombre, fecha, medida, impedancia, observa, iddetalle, tablasql)
+            elif tipo == 'VOLADURA':
+                nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
+                fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
+                ubicacion = table.model().data(table.model().index(row, 3), Qt.DisplayRole)
+                cota = table.model().data(table.model().index(row, 4), Qt.DisplayRole)
+                observa = table.model().data(table.model().index(row, 5), Qt.DisplayRole)
+                iddetalle = table.model().data(table.model().index(row, 7), Qt.DisplayRole)
+                DatosView.generarMenuTablaVoladuras(position, table, nombre, fecha, ubicacion, cota, observa, iddetalle)
         
     # MENU TABLA PRISMAS    
     def generarMenuTablaPrismas(position, table, nombre, fecha, este, norte, nivel, distancia, iddetalle, tablasql):
@@ -1271,6 +1299,8 @@ class DatosView:
                     DatosView.obtenerEquiposMarcados(True)
                 else:
                     mostrar_mensaje("Eliminar Lectura", "No se pudo eliminar la lectura.", "advertencia")
+
+    COL_ID_PLUVIOMETRO = 9
     
     def delete_rows_pluviometros(table, selected_indexes, tablasql):
         dataeliminar = []
@@ -1279,7 +1309,7 @@ class DatosView:
             row = index.row()
             nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
             fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
-            iddetalle = table.model().data(table.model().index(row, 8), Qt.DisplayRole)
+            iddetalle = table.model().data(table.model().index(row, DatosView.COL_ID_PLUVIOMETRO), Qt.DisplayRole)
             dataeliminar.append((nombre, fecha, row))
             idseliminar.append((iddetalle))
         if len(idseliminar) > 0:
@@ -1416,7 +1446,7 @@ class DatosView:
             row = index.row()
             nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
             fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
-            iddetalle = table.model().data(table.model().index(row, 5), Qt.DisplayRole)
+            iddetalle = table.model().data(table.model().index(row, DatosView.COL_ID_COTATERRENO), Qt.DisplayRole)
             dataeliminar.append((nombre, fecha, row))
             idseliminar.append((iddetalle))
         if len(idseliminar) > 0:
@@ -1437,6 +1467,8 @@ class DatosView:
                         DatosView.obtenerEquiposMarcados(True)
                     else:
                         mostrar_mensaje("Eliminar Lecturas", "No se pudo eliminar las lecturas.", "advertencia")
+
+    COL_ID_COTATERRENO = 6
     
     # MENU TABLA CELDAS
     def generarMenuTablaCeldas(position, table, nombre, fecha, frecuendigi, frecuencihz, temperatura, desplaza, observa, estado, iddetalle, tablasql):
@@ -1645,18 +1677,21 @@ class DatosView:
                         mostrar_mensaje("Eliminar Lecturas", "No se pudo eliminar las lecturas.", "advertencia")
     
     # MENU TABLA ACELERÓGRAFOS
-    def generarMenuTablaAcelerografos(position, table, nombre, fecha, magnitud, distancia, observa, estado, iddetalle, tablasql):
+    def generarMenuTablaAcelerografos(position, table, nombre, fecha, magnitud, distancia, eje_x, eje_y, eje_z, observa, estado, iddetalle, tablasql):
         # Crear menú contextual
         menu = QMenu()
         edit_action = QAction("Editar Lectura", table)
         hide_action = QAction("Omitir/incluir Lectura", table)
         delete_action = QAction("Eliminar Lectura", table)
         # Conectar las acciones con los valores de la fila
-        edit_action.triggered.connect(lambda: DatosView.editarDatosLecturaAcelerografos(iddetalle, nombre, fecha, magnitud, distancia, observa, estado, tablasql))
+        edit_action.triggered.connect(lambda: DatosView.editarDatosLecturaAcelerografos(iddetalle, nombre, fecha, magnitud, distancia, eje_x, eje_y, eje_z, observa, estado, tablasql))
         hide_action.triggered.connect(lambda: DatosView.hide_row_acelerografos(iddetalle, nombre, fecha, tablasql))       
         delete_action.triggered.connect(lambda: DatosView.delete_row_acelerografos(iddetalle, nombre, fecha, tablasql))
-        # Añadir las acciones al menú
+        open_action = QAction("Abrir archivo", table)
+        open_action.triggered.connect(lambda: DatosView.abrirRutaAcelerografo(
+            AcelerografoController.ctrlObtenerRutaLecturaAcelerografo(tablasql, iddetalle)))
         menu.addAction(edit_action)
+        menu.addAction(open_action)
         menu.addAction(hide_action)
         menu.addAction(delete_action)
         selected_indexes = table.selectionModel().selectedRows()
@@ -1667,53 +1702,82 @@ class DatosView:
         # Mostrar menú contextual en la posición del clic
         menu.exec(table.viewport().mapToGlobal(position))
     
-    def editarDatosLecturaAcelerografos(iddetalle, nombre, fecha, magnitud, distancia, observa, estado, tablasql):
+    def editarDatosLecturaAcelerografos(iddetalle, nombre, fecha, magnitud, distancia, eje_x, eje_y, eje_z, observa, estado, tablasql):
         dialog = QDialog()
         dialog.setWindowTitle("Editar Lectura Acelerógrafo")
         validator = QDoubleValidator()
         layout = QFormLayout(dialog)
-        # Campo nombre (readonly)
+
         nombre_input = QLineEdit()
         nombre_input.setText(nombre)
         nombre_input.setReadOnly(True)
-        # Campo fecha (editable)
         fecha_input = QLineEdit()
         fecha_input.setText(fecha)
-        # Campo magnitud (editable)
         magnitud_input = QLineEdit()
         magnitud_input.setText(str(magnitud))
         magnitud_input.setValidator(validator)
-        # Campo distancia (editable)
         distancia_input = QLineEdit()
         distancia_input.setText(str(distancia))
         distancia_input.setValidator(validator)
-        # Campo observación (editable)
+        eje_x_input = QLineEdit()
+        eje_x_input.setText(str(eje_x))
+        eje_x_input.setValidator(validator)
+        eje_y_input = QLineEdit()
+        eje_y_input.setText(str(eje_y))
+        eje_y_input.setValidator(validator)
+        eje_z_input = QLineEdit()
+        eje_z_input.setText(str(eje_z))
+        eje_z_input.setValidator(validator)
         observa_input = QLineEdit()
         observa_input.setText(observa)
 
+        # --- Ruta del archivo ---
+        ruta_original = AcelerografoController.ctrlObtenerRutaLecturaAcelerografo(tablasql, iddetalle) or ""
+        ruta_input = QLineEdit()
+        ruta_input.setText(ruta_original)
+        ruta_input.setPlaceholderText("Ruta del archivo (opcional)")
+        btn_examinar = QPushButton("Examinar...")
+        btn_abrir = QPushButton("Abrir")
+        fila_ruta = QWidget()
+        fila_ruta_layout = QHBoxLayout(fila_ruta)
+        fila_ruta_layout.setContentsMargins(0, 0, 0, 0)
+        fila_ruta_layout.addWidget(ruta_input)
+        fila_ruta_layout.addWidget(btn_examinar)
+        fila_ruta_layout.addWidget(btn_abrir)
+
+        def examinarRuta():
+            inicio = AcelerografoController.ctrlRutaAAbsoluta(ruta_input.text().strip())
+            carpeta = inicio if inicio and os.path.isdir(inicio) else ""
+            archivo, _ = QFileDialog.getOpenFileName(dialog, "Seleccionar archivo", carpeta, "Todos los archivos (*.*)")
+            if archivo:
+                ruta_input.setText(AcelerografoController.ctrlRutaARelativa(os.path.normpath(archivo)))
+        btn_examinar.clicked.connect(examinarRuta)
+        btn_abrir.clicked.connect(lambda: DatosView.abrirRutaAcelerografo(ruta_input.text()))
+
         estado_combo = QComboBox()
         estado_combo.addItems(["Activo", "Omitido"])
-
         if estado:
             estado_combo.setCurrentText(str(estado))
 
-        # Añadir los campos al layout
         layout.addRow("Nombre:", nombre_input)
         layout.addRow("Fecha:", fecha_input)
         layout.addRow("Magnitud:", magnitud_input)
         layout.addRow("Distancia (km):", distancia_input)
+        layout.addRow("Eje E-O:", eje_x_input)
+        layout.addRow("Eje N-S:", eje_y_input)
+        layout.addRow("Eje V:", eje_z_input)
         layout.addRow("Observación:", observa_input)
+        layout.addRow("Ruta:", fila_ruta)
         layout.addRow("Estado:", estado_combo)
         label_mensaje = QLabel("")
         label_mensaje.setAlignment(Qt.AlignCenter)
         label_mensaje.setStyleSheet("QLabel { color: red; }")
         layout.addRow(label_mensaje)
         button_box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        # Cambiar los textos a español
         button_box.button(QDialogButtonBox.Save).setText("Guardar")
         button_box.button(QDialogButtonBox.Cancel).setText("Cancelar")
         layout.addWidget(button_box)
-        # Conectar los botones a las funciones correspondientes
+
         def actualizarDatos():
             datofecha = fecha_input.text()
             respfecha = MetodosGenerales.validarFormatoFechaDatabase(datofecha)
@@ -1722,11 +1786,30 @@ class DatosView:
                 datodistancia = distancia_input.text()
                 datoobserva = observa_input.text()
                 datoestado = estado_combo.currentText()
+                datoejex = eje_x_input.text()
+                datoejey = eje_y_input.text()
+                datoejez = eje_z_input.text()
+                datoruta = ruta_input.text().strip()
                 username = Session.get_username()
                 nombres = Session.get_nombres()
-                if Session.is_authenticated() and DatosView.idproyecto and MetodosGenerales.validarEsNumero(datomagnitud) and MetodosGenerales.validarEsNumero(datodistancia):
-                    datanueva = [datofecha, datomagnitud, datodistancia, datoobserva, datoestado,  iddetalle]
+
+                # Validar la ruta solo si cambió
+                if datoruta != ruta_original and datoruta:
+                    es_url = datoruta.lower().startswith(("http://", "https://"))
+                    if not es_url and not os.path.exists(AcelerografoController.ctrlRutaAAbsoluta(datoruta)):
+                        label_mensaje.setText("La ruta indicada no existe.")
+                        return
+
+                if (Session.is_authenticated() and DatosView.idproyecto
+                        and MetodosGenerales.validarEsNumero(datomagnitud)
+                        and MetodosGenerales.validarEsNumero(datodistancia)
+                        and MetodosGenerales.validarEsNumero(datoejex)
+                        and MetodosGenerales.validarEsNumero(datoejey)
+                        and MetodosGenerales.validarEsNumero(datoejez)):
+                    datanueva = [datofecha, datomagnitud, datodistancia, datoejex, datoejey, datoejez, datoobserva, datoestado, iddetalle]
                     respuesta = AcelerografoController.ctrlActualizarLecturaAcelerografo(tablasql, datanueva, DatosView.idproyecto, username, nombres)
+                    if respuesta and datoruta != ruta_original:
+                        respuesta = AcelerografoController.ctrlActualizarRutaLecturaAcelerografo(tablasql, iddetalle, datoruta)
                     if respuesta:
                         dialog.reject()
                         DatosView.obtenerEquiposMarcados(True)
@@ -1738,9 +1821,9 @@ class DatosView:
                 label_mensaje.setText("El formato de fecha no es válido.")
         button_box.accepted.connect(actualizarDatos)
         button_box.rejected.connect(dialog.reject)
-        # Mostrar el diálogo
         dialog.setLayout(layout)
         dialog.exec()
+
     
     def hide_row_acelerografos(iddetalle, nombre, fecha, tablasql):
         dlg = QMessageBox()
@@ -1777,6 +1860,8 @@ class DatosView:
                     DatosView.obtenerEquiposMarcados(True)
                 else:
                     mostrar_mensaje("Eliminar Lectura", "No se pudo eliminar la lectura.", "advertencia")
+
+    COL_ID_ACELEROGRAFO = 13
     
     def delete_rows_acelerografos(table, selected_indexes, tablasql):
         dataeliminar = []
@@ -1785,7 +1870,7 @@ class DatosView:
             row = index.row()
             nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
             fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
-            iddetalle = table.model().data(table.model().index(row, 9), Qt.DisplayRole)
+            iddetalle = table.model().data(table.model().index(row, DatosView.COL_ID_ACELEROGRAFO), Qt.DisplayRole)
             dataeliminar.append((nombre, fecha, row))
             idseliminar.append((iddetalle))
         if len(idseliminar) > 0:
@@ -1878,7 +1963,158 @@ class DatosView:
         # Mostrar el diálogo
         dialog.setLayout(layout)
         dialog.exec()
-    
+
+    # MENU TABLA VOLADURAS
+    # IMPORTANTE: ajusta este índice según VistaDatos.construirTablaEquipo (columna donde va id_voladura_data)
+    COL_ID_VOLADURA = 7
+
+    def _confirmar(titulo, texto):
+        dlg = QMessageBox()
+        dlg.setWindowTitle(titulo)
+        dlg.setText(texto)
+        dlg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        dlg.button(QMessageBox.Yes).setText("Sí")
+        dlg.button(QMessageBox.No).setText("No")
+        dlg.setIcon(QMessageBox.Question)
+        return dlg.exec() == QMessageBox.Yes
+
+    def abrirRutaAcelerografo(ruta):
+        ruta = (ruta or "").strip()
+        ruta = AcelerografoController.ctrlRutaAAbsoluta(ruta)
+        if not ruta:
+            mostrar_mensaje("Sin Archivo", "Esta lectura no tiene una ruta registrada.", "advertencia")
+            return
+        if ruta.lower().startswith(("http://", "https://")):
+            QDesktopServices.openUrl(QUrl(ruta))
+        elif os.path.exists(ruta):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(ruta))
+        else:
+            mostrar_mensaje("Ruta no encontrada", f"No se encontró el archivo:\n{ruta}", "advertencia")
+
+    def generarMenuTablaVoladuras(position, table, nombre, fecha, ubicacion, cota, observa, iddetalle):
+        menu = QMenu()
+        edit_action = QAction("Editar Lectura", table)
+        hide_action = QAction("Omitir/incluir Lectura", table)
+        delete_action = QAction("Eliminar Lectura", table)
+        edit_action.triggered.connect(lambda: DatosView.editarDatosLecturaVoladuras(iddetalle, nombre, fecha, ubicacion, cota, observa))
+        hide_action.triggered.connect(lambda: DatosView.hide_row_voladuras(iddetalle, nombre, fecha))
+        delete_action.triggered.connect(lambda: DatosView.delete_row_voladuras(iddetalle, nombre, fecha))
+        menu.addAction(edit_action)
+        menu.addAction(hide_action)
+        menu.addAction(delete_action)
+        selected_indexes = table.selectionModel().selectedRows()
+        if selected_indexes:
+            omitir_action = QAction("Omitir/incluir en Bloque", table)
+            eliminar_action = QAction("Eliminar en Bloque", table)
+            omitir_action.triggered.connect(lambda: DatosView.omitir_rows_voladuras(table, selected_indexes))
+            eliminar_action.triggered.connect(lambda: DatosView.delete_rows_voladuras(table, selected_indexes))
+            menu.addAction(omitir_action)
+            menu.addAction(eliminar_action)
+        menu.exec(table.viewport().mapToGlobal(position))
+
+    def editarDatosLecturaVoladuras(iddetalle, nombre, fecha, ubicacion, cota, observa):
+        dialog = QDialog()
+        dialog.setWindowTitle("Editar Lectura Voladura")
+        validator = QDoubleValidator()
+        layout = QFormLayout(dialog)
+        nombre_input = QLineEdit()
+        nombre_input.setText(nombre)
+        nombre_input.setReadOnly(True)
+        fecha_input = QLineEdit()
+        fecha_input.setText(str(fecha))
+        ubicacion_input = QLineEdit()
+        ubicacion_input.setText(str(ubicacion or ""))
+        cota_input = QLineEdit()
+        cota_input.setText(str(cota if cota is not None else ""))
+        cota_input.setValidator(validator)
+        observa_input = QLineEdit()
+        observa_input.setText(str(observa or ""))
+        layout.addRow("Nombre:", nombre_input)
+        layout.addRow("Fecha y Hora:", fecha_input)
+        layout.addRow("Ubicación:", ubicacion_input)
+        layout.addRow("Cota (msnm):", cota_input)
+        layout.addRow("Observación:", observa_input)
+        label_mensaje = QLabel("")
+        label_mensaje.setAlignment(Qt.AlignCenter)
+        label_mensaje.setStyleSheet("QLabel { color: red; }")
+        layout.addRow(label_mensaje)
+        button_box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        button_box.button(QDialogButtonBox.Save).setText("Guardar")
+        button_box.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        layout.addWidget(button_box)
+        def actualizarDatos():
+            datofecha = fecha_input.text().strip()
+            if not MetodosGenerales.validarFormatoFechaDatabase(datofecha):
+                label_mensaje.setText("El formato de fecha no es válido.")
+                return
+            datocota = cota_input.text().strip()
+            partes = datofecha.split(" ")
+            solofecha = partes[0]
+            solohora = partes[1] if len(partes) > 1 else "00:00:00"
+            username = Session.get_username()
+            nombres = Session.get_nombres()
+            if Session.is_authenticated() and DatosView.idproyecto:
+                datanueva = [solofecha, solohora, ubicacion_input.text(), datocota, observa_input.text(), iddetalle]
+                respuesta = VoladuraController.ctrlActualizarLecturaVoladura(DatosView.idproyecto, datanueva, username, nombres)
+                if respuesta:
+                    dialog.reject()
+                    DatosView.obtenerEquiposMarcados(True)
+                else:
+                    label_mensaje.setText("Error al actualizar los datos.")
+        button_box.accepted.connect(actualizarDatos)
+        button_box.rejected.connect(dialog.reject)
+        dialog.setLayout(layout)
+        dialog.exec()
+
+    def hide_row_voladuras(iddetalle, nombre, fecha):
+        if DatosView._confirmar("Omitir Lectura Voladura", f"¿Desea omitir/incluir la lectura del '{nombre}' con fecha '{fecha}'?"):
+            if VoladuraController.ctrlCambiarEstadoLecturaVoladura(DatosView.idproyecto, iddetalle):
+                DatosView.obtenerEquiposMarcados(True)
+            else:
+                mostrar_mensaje("Estado Lectura", "No se pudo omitir/incluir la lectura.", "advertencia")
+
+    def delete_row_voladuras(iddetalle, nombre, fecha):
+        if DatosView._confirmar("Eliminar Lectura Voladura", f"¿Desea eliminar la lectura del '{nombre}' con fecha '{fecha}'?"):
+            username = Session.get_username()
+            nombres = Session.get_nombres()
+            if Session.is_authenticated() and DatosView.idproyecto:
+                if VoladuraController.ctrlEliminarLecturaVoladura(DatosView.idproyecto, iddetalle, username, nombres):
+                    DatosView.obtenerEquiposMarcados(True)
+                else:
+                    mostrar_mensaje("Eliminar Lectura", "No se pudo eliminar la lectura.", "advertencia")
+
+    def omitir_rows_voladuras(table, selected_indexes):
+        data, ids = [], []
+        for index in selected_indexes:
+            row = index.row()
+            nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
+            fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
+            iddetalle = table.model().data(table.model().index(row, DatosView.COL_ID_VOLADURA), Qt.DisplayRole)
+            data.append((nombre, fecha, row))
+            ids.append(iddetalle)
+        if ids and DatosView._confirmar("Estado Lectura Voladura", f"¿Desea omitir/incluir las lecturas '{data}'?"):
+            if VoladuraController.ctrlCambiarEstadoLecturaVoladuraBloque(DatosView.idproyecto, ids):
+                DatosView.obtenerEquiposMarcados(True)
+            else:
+                mostrar_mensaje("Omitir Lecturas", "No se pudo omitir/incluir las lecturas.", "advertencia")
+
+    def delete_rows_voladuras(table, selected_indexes):
+        data, ids = [], []
+        for index in selected_indexes:
+            row = index.row()
+            nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
+            fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
+            iddetalle = table.model().data(table.model().index(row, DatosView.COL_ID_VOLADURA), Qt.DisplayRole)
+            data.append((nombre, fecha, row))
+            ids.append(iddetalle)
+        if ids and DatosView._confirmar("Eliminar Lecturas Voladura", f"¿Desea eliminar las lecturas '{data}'?"):
+            username = Session.get_username()
+            nombres = Session.get_nombres()
+            if Session.is_authenticated() and DatosView.idproyecto:
+                if VoladuraController.ctrlEliminarLecturasBloqueVoladura(DatosView.idproyecto, ids, username, nombres):
+                    DatosView.obtenerEquiposMarcados(True)
+                else:
+                    mostrar_mensaje("Eliminar Lecturas", "No se pudo eliminar las lecturas.", "advertencia")
 
 class ProcesarDatosThread(QThread):
     task_finishProcesardatos = Signal(object)

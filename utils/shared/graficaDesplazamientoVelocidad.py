@@ -27,7 +27,8 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox
 from matplotlib.collections import PathCollection
-
+from matplotlib.collections import PathCollection, LineCollection
+from controllers.VoladuraController import VoladuraController
 
 # Configurar el idioma de las fechas a español
 try:
@@ -228,6 +229,22 @@ def etiqueta_tiempo(tiempo):
     """Devuelve el nombre del eje X según la unidad de tiempo seleccionada."""
     return {"FECHA": "Fecha", "DIA": "Día", "HORA": "Hora"}.get(tiempo, "Fecha")
 
+def actualizar_estado_boton_evento(tiempo, btn_add_evento, check_ev_global=None, check_ev_equipo=None):
+    """
+    Los eventos solo tienen sentido con eje de FECHA.
+    En HORA o DIA deshabilita el botón (y lo desmarca si estaba activo).
+    """
+    permitido = (tiempo == "FECHA")
+
+    if btn_add_evento is not None and _objeto_qt_vivo(btn_add_evento):
+        if not permitido and btn_add_evento.isChecked():
+            btn_add_evento.setChecked(False)   # sale del modo "agregar evento"
+        btn_add_evento.setEnabled(permitido)
+        btn_add_evento.setToolTip("" if permitido else "Los eventos solo están disponibles con eje de Fecha")
+
+    for chk in (check_ev_global, check_ev_equipo):
+        if chk is not None and _objeto_qt_vivo(chk):
+            chk.setEnabled(permitido)
 
 def formatear_x_inspector(valor_x, tiempo):
     """Formatea el valor X del inspector según la unidad de tiempo."""
@@ -237,6 +254,66 @@ def formatear_x_inspector(valor_x, tiempo):
         return f"{valor_x:.2f} h"
     else:  # DIA
         return f"{valor_x:.2f} d"
+
+def buscar_barra_lluvia(barras, event, tol=3):
+    """Devuelve (fecha, valor_mm, x_num, altura) si el mouse está sobre una barra de lluvia."""
+    patches = getattr(barras, 'patches', None)
+    if not patches or not patches[0].get_visible():
+        return None
+    for p in patches:
+        h = float(p.get_height())
+        if h <= 0:
+            continue
+        bb = p.get_window_extent()
+        if (bb.x0 - tol) <= event.x <= (bb.x1 + tol) and bb.y0 <= event.y <= bb.y1:
+            x_num = p.get_x() + p.get_width() / 2
+            return mdates.num2date(x_num).replace(tzinfo=None), h, x_num
+    return None
+
+
+def mostrar_inspector_lluvia(ax, ax2, annot, punto_resaltado, barra, tiempo):
+    """Muestra el tooltip del inspector para una barra de precipitación."""
+    fecha, valor, x_num = barra
+    punto_resaltado.set_visible(False)
+    # la barra vive en ax2: se pasa su posición a coordenadas de ax (donde está annot)
+    px = ax2.transData.transform((x_num, valor))
+    xa, ya = ax.transData.inverted().transform(px)
+    x_rel, y_rel = ax.transAxes.inverted().transform(px)
+    offset_x, offset_y, ha, va = 15, 15, 'left', 'bottom'
+    if y_rel > 0.70: va, offset_y = 'top', -15
+    if x_rel > 0.65: ha, offset_x = 'right', -15
+    annot.xy = (xa, ya)
+    annot.xytext = (offset_x, offset_y)
+    annot.set_ha(ha)
+    annot.set_va(va)
+    annot.set_text(f"Precipitación\nFecha: {fecha.strftime('%d/%m/%Y %H:%M')}\nValor: {valor:.1f} mm")
+    annot.set_fontsize(9)
+    annot.set_color('#333333')
+    annot.set_visible(True)
+    annot.set_zorder(999)
+
+def configurar_coordenadas_solo_primario(ax, ax2, tiempo, decimales=2):
+    """La barra del toolbar muestra solo (x, y) del eje de los equipos,
+    sin la segunda coordenada del eje de precipitación."""
+    def _fmt_x(x):
+        if tiempo == "FECHA":
+            return mdates.num2date(x).strftime('%d/%m/%Y')
+        return f"{x:.2f}"
+
+    def fmt_primario(x, y):
+        return f"(x, y) = ({_fmt_x(x)}, {y:.{decimales}f})"
+
+    def fmt_secundario(x, y):
+        # el evento llega al eje de arriba (ax2): se convierte a la escala de ax
+        try:
+            _, y1 = ax.transData.inverted().transform(ax2.transData.transform((x, y)))
+        except Exception:
+            y1 = y
+        return f"(x, y) = ({_fmt_x(x)}, {y1:.{decimales}f})"
+
+    ax.format_coord = fmt_primario
+    if ax2 is not None:
+        ax2.format_coord = fmt_secundario
     
 def plot_linea_suavizada(ax, x_data, y_data, tiempo, activo=False, **kwargs):
     marker = kwargs.pop('marker', None)
@@ -299,12 +376,17 @@ def _fijar_visible(handle, estado):
         p.set_visible(estado)
     for obj in getattr(handle, '_asociados', []):  # capas del suavizado
         obj.set_visible(estado)
+    f = getattr(handle, '_refrescar_lluvia', None)
+    if f:
+        f()
 
 
 def _atenuar_entrada(visuales, visible):
     """Atenúa/reactiva ícono, puntito y texto de una entrada."""
     for a in visuales:
-        base = 0.7 if isinstance(a, Rectangle) else 1.0
+        base = getattr(a, '_alpha_base', None)
+        if base is None:
+            base = 0.7 if isinstance(a, Rectangle) else 1.0
         a.set_alpha(base if visible else 0.3 * base)
 
 
@@ -338,7 +420,7 @@ def _crear_icono_leyenda(handle, ancho=26, alto=14):
             da.add_artist(punto)
             visuales.append(punto)
 
-    elif isinstance(handle, PathCollection):     # scatter (Punto Inicial / Final)
+    elif isinstance(handle, PathCollection): # scatter (Punto Inicial / Final)
         fc = handle.get_facecolor()
         color = fc[0] if len(fc) else 'black'
         punto = Line2D([ancho / 2], [alto / 2], color=color, linestyle='none',
@@ -347,12 +429,25 @@ def _crear_icono_leyenda(handle, ancho=26, alto=14):
         da.add_artist(punto)
         visuales.append(punto)
 
-    else:                                        # barras / parche de lluvia
+    elif isinstance(handle, LineCollection): # voladuras
+        ec = handle.get_edgecolor()
+        color = ec[0] if len(ec) else 'red'
+        rect = Rectangle((1, 2), ancho - 2, alto - 4, facecolor=color, edgecolor='none')
+        rect._alpha_base = 1.0
+        da.add_artist(rect)
+        visuales.append(rect)
+
+    else: # barras / parche de lluvia
         patches = getattr(handle, 'patches', None)
         fuente_color = patches[0] if patches else handle
-        color = fuente_color.get_facecolor() if hasattr(fuente_color, 'get_facecolor') else 'cyan'
-        rect = Rectangle((1, 1), ancho - 2, alto - 2, facecolor=color,
-                         edgecolor='none', alpha=0.7)
+        fc = fuente_color.get_facecolor() if hasattr(fuente_color, 'get_facecolor') else (0, 1, 1, 1)
+        alpha_real = fuente_color.get_alpha() if hasattr(fuente_color, 'get_alpha') else None
+        if alpha_real is None:
+            alpha_real = fc[3] if len(fc) == 4 else 1.0
+
+        rect = Rectangle((1, 1), ancho - 2, alto - 2, facecolor=fc[:3], edgecolor='none')
+        rect._alpha_base = alpha_real
+        rect.set_alpha(alpha_real)
         da.add_artist(rect)
         visuales.append(rect)
 
@@ -369,13 +464,15 @@ def _crear_texto_info(texto, fuente, leyendazise):
     """Entrada de texto simple (sin ícono, no clickeable) para Total/Activas/Ocultas."""
     return TextArea(texto, textprops=dict(size=leyendazise, family=fuente, weight='bold'))
 
-def construir_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro, fuente, leyendazise):
+def construir_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro, fuente, leyendazise, extras=None):
     canvas.draw()
     renderer = canvas.get_renderer()
 
     handles = list(lineas)
     if barras_pluviometro is not None:
         handles.append(barras_pluviometro)
+    if extras:
+        handles.extend(extras)
 
     dpi_scale = figure.dpi / 72.0
     ANCHO_ICONO = 15
@@ -438,8 +535,12 @@ def construir_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro, fuen
     return anchored, entradas_info
 
 def actualizar_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro,
-                             fuente, leyendazise, left=0.10, right=0.90):
+                             fuente, leyendazise, left=0.10, right=0.90, extras=None):
     """Reconstruye la leyenda y acomoda márgenes. Común a todas las gráficas."""
+    f_lluvia = getattr(barras_pluviometro, '_refrescar_lluvia', None)
+    if f_lluvia:
+        f_lluvia()
+
     try:
         anterior = getattr(ax, '_leyenda_flujo', None)
         if anterior is not None:
@@ -449,7 +550,7 @@ def actualizar_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro,
                 pass
 
         anchored, entradas = construir_leyenda_flujo(
-            ax, canvas, figure, lineas, barras_pluviometro, fuente, leyendazise)
+            ax, canvas, figure, lineas, barras_pluviometro, fuente, leyendazise, extras)
         ax._leyenda_flujo = anchored
         ax._leyenda_entradas = entradas
 
@@ -638,7 +739,8 @@ def on_hover_global(event):
     lineas = canvas.lineas_actuales
     df = canvas.df_actual
     
-    if event.inaxes != ax:
+    axes_validos = [a for a in (ax, ax2) if a is not None]
+    if event.inaxes not in axes_validos:
         if annot.get_visible(): annot.set_visible(False)
         if punto_resaltado.get_visible(): punto_resaltado.set_visible(False)
         if linea_fantasma.get_visible(): linea_fantasma.set_visible(False)
@@ -647,7 +749,7 @@ def on_hover_global(event):
         canvas.draw_idle()
         return
     
-    if btn_add_evento and btn_add_evento.isChecked():
+    if btn_add_evento and btn_add_evento.isChecked() and tiempo == "FECHA":
         annot.set_visible(False)
         punto_resaltado.set_visible(False)
         linea_fantasma.set_xdata([event.xdata])
@@ -761,7 +863,13 @@ def on_hover_global(event):
         annot.set_zorder(999)
         canvas.draw_idle()
     else:
-        if annot.get_visible():
+        barra = None
+        if tiempo == "FECHA" and ax2 is not None:
+            barra = buscar_barra_lluvia(cfg.get('barras_pluviometro'), event)
+        if barra:
+            mostrar_inspector_lluvia(ax, ax2, annot, punto_resaltado, barra, tiempo)
+            canvas.draw_idle()
+        elif annot.get_visible():
             annot.set_visible(False)
             punto_resaltado.set_visible(False)
             canvas.draw_idle()
@@ -1079,6 +1187,7 @@ def obtener_canvas_persistente(widget, modo="completo", total=0):
         btn_add_evento.setStyleSheet("""
             QPushButton { font-size: 11px; padding: 4px; background-color: #f0f0f0; border: 1px solid #ccc; border-radius: 3px; }
             QPushButton:checked { background-color: #ffcccc; border: 1px solid red; color: red; font-weight: bold; }
+            QPushButton:disabled { background-color: #e0e0e0; color: #999; border: 1px solid #ddd; }
         """)
         toolbar_layout.addWidget(btn_add_evento)
         tb.update({'check_ev_global': check_ev_global, 'check_ev_equipo': check_ev_equipo,
@@ -1256,6 +1365,47 @@ def dibujar_eventos(ax, id_proyecto, tipo_inst, instrumentos_dict, fecha_inicio,
 
     return globales, especificos
 
+def dibujar_voladuras(ax, voladura_data, tiempo, idproyecto=None,
+                      alto_def=0.05, grosor_def=2.5, color_def='#ff0000',
+                      fecha_inicio=None, fecha_fin=None):
+    """Devuelve la lista de LineCollection (una por voladura, con su estilo guardado)."""
+    if not voladura_data or tiempo != "FECHA":
+        return []
+    try:
+        estilos = VoladuraController.ctrlObtenerEstilosVoladuras(idproyecto) if idproyecto else {}
+    except Exception:
+        estilos = {}
+
+    grupos = {}
+    for r in voladura_data:
+        if str(r[6]) == 'Activo':
+            f = pd.to_datetime(r[2])
+            if fecha_inicio is not None and (f < fecha_inicio or f > fecha_fin):
+                continue
+            grupos.setdefault(str(r[1]), []).append(r[2])
+
+    cols = []
+    for nombre, fechas in grupos.items():
+        grosor, alto, color = estilos.get(nombre, (grosor_def, alto_def, color_def))
+        x = mdates.date2num(pd.to_datetime(fechas).to_pydatetime())
+        segmentos = [[(xi, 0), (xi, alto)] for xi in x]
+        col = LineCollection(segmentos, colors=color, linewidths=grosor,
+                             transform=ax.get_xaxis_transform(), zorder=4,
+                             label='_nolegend_')          # <-- ya no lleva el nombre
+        ax.add_collection(col, autolim=False)
+        col._nombre_voladura = nombre                     # por si lo necesitas luego
+        cols.append(col)
+
+    if not cols:
+        return []
+
+    # Handle único: la primera colección representa a "Voladuras" en la leyenda
+    # y controla (oculta/muestra) a todas las demás.
+    principal = cols[0]
+    principal.set_label("Voladura")
+    principal._asociados = cols[1:]
+    return [principal]
+
 def registrar_handlers_eventos(widget, canvas, ev_globales, ev_especificos,
                                marcador_evento, label_evento, linea_fantasma,
                                check_ev_global, check_ev_equipo):
@@ -1289,6 +1439,113 @@ def registrar_handlers_eventos(widget, canvas, ev_globales, ev_especificos,
     for obj in ev_especificos:
         obj.set_visible(check_ev_equipo.isChecked())
 
+def configurar_lluvia_dinamica(ax, ax2, barras, ancho_px=4, sep_min_px=20, fontsize=8, mostrar_valor=True):
+    """
+    - Barras delgadas: ancho fijo en píxeles (se recalcula con zoom/pan/resize),
+      nunca mayor al ancho original (espaciado real entre lecturas).
+    - Etiquetas (mm): solo las de barras visibles en el rango actual y separadas
+      al menos 'sep_min_px' píxeles (si chocan, gana la de mayor valor).
+    Devuelve la lista de textos para meterla en objetos_eventos.
+    """
+    if barras is None or not hasattr(barras, 'patches'):
+        return []
+
+    invertido = ax2.yaxis_inverted()
+    patches = list(barras.patches)
+    if not patches:
+        return []
+
+    centros = np.array([p.get_x() + p.get_width() / 2 for p in patches], dtype=float)
+    alturas = np.array([float(p.get_height()) for p in patches], dtype=float)
+    ancho_max = max(float(patches[0].get_width()), 1e-9)   # ancho original (calcular_ancho_barras)
+
+    for p in patches:
+        p.set_linewidth(0)
+
+    # Una etiqueta por barra con valor > 0; su visibilidad se decide en refrescar()
+    textos, idx_textos = [], []
+    if mostrar_valor:
+        for i, (c, h) in enumerate(zip(centros, alturas)):
+            if not np.isfinite(h) or h <= 0:
+                continue
+            t = ax2.annotate(
+                f"{h:.1f}", xy=(c, h),
+                xytext=(0, -3 if invertido else 3), textcoords='offset points',
+                ha='center', va='top' if invertido else 'bottom',
+                fontsize=fontsize, color='black', zorder=50,
+                annotation_clip=True)
+            t.set_visible(False)
+            textos.append(t)
+            idx_textos.append(i)
+
+    def refrescar(*_):
+        try:
+            x0, x1 = ax2.get_xlim()
+            if x0 > x1:
+                x0, x1 = x1, x0
+            ancho_ax_px = ax.get_window_extent().width
+            if ancho_ax_px <= 0 or x1 <= x0:
+                return
+            dpp = (x1 - x0) / ancho_ax_px            # días por píxel
+
+            # 1) Ancho delgado: ~ancho_px px, sin pasar del original, mínimo ~1 px
+            w = max(min(ancho_px * dpp, ancho_max), 1.2 * dpp)
+            for p, c in zip(patches, centros):
+                p.set_width(w)
+                p.set_x(c - w / 2)
+
+            # 2) Etiquetas: visibles en el rango, ordenadas por valor y separadas
+            barras_visibles = patches[0].get_visible()
+            candidatos = []
+            if barras_visibles:
+                for t, i in zip(textos, idx_textos):
+                    if x0 <= centros[i] <= x1:
+                        candidatos.append((alturas[i], i, t))
+                candidatos.sort(key=lambda k: k[0], reverse=True)
+
+            elegidos_px = []
+            mostrar = set()
+            for h, i, t in candidatos:
+                px = (centros[i] - x0) / dpp
+                if all(abs(px - q) >= sep_min_px for q in elegidos_px):
+                    elegidos_px.append(px)
+                    mostrar.add(t)
+            for t in textos:
+                t.set_visible(t in mostrar)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+    # Reconectar (ax.twinx comparte x; el zoom puede emitirse desde cualquiera de los dos)
+    for eje in (ax, ax2):
+        cid = getattr(eje, '_cid_lluvia', None)
+        if cid is not None:
+            try:
+                eje.callbacks.disconnect(cid)
+            except Exception:
+                pass
+        eje._cid_lluvia = eje.callbacks.connect('xlim_changed', refrescar)
+
+    barras._asociados = textos
+    barras._refrescar_lluvia = refrescar
+    refrescar()
+    return textos
+
+def calcular_ancho_barras(fechas, factor=0.8):
+    """
+    Ancho de barra (en días, unidad de matplotlib para fechas) basado en el
+    espaciado típico entre lecturas, no en el rango total.
+    Así cada lectura queda como barra independiente sin solaparse.
+    """
+    f = pd.to_datetime(pd.Series(fechas)).sort_values().drop_duplicates()
+    if len(f) < 2:
+        return 0.8
+    dif = f.diff().dropna().dt.total_seconds() / 86400.0   # en días
+    dif = dif[dif > 0]
+    if dif.empty:
+        return 0.8
+    return float(dif.median()) * factor
+
 def generar_ticks_precipitacion(rango_max, intervalo, min_etiquetas=5):
     """
     Genera los ticks del eje de precipitación respetando 3 reglas:
@@ -1315,7 +1572,10 @@ def generar_ticks_precipitacion(rango_max, intervalo, min_etiquetas=5):
 
     return ticks   
 
-def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_lectura, labelejex, labelejey, tipo, medida, tiempo, titulo, idproyecto, modulo, pluviometro_data=None, equipostendencia=None, escala=None, fecha_inicio=None, fecha_fin=None):
+def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_lectura, labelejex, labelejey,
+                     tipo, medida, tiempo, titulo, idproyecto, modulo, pluviometro_data=None,
+                     equipostendencia=None, escala=None, fecha_inicio=None, fecha_fin=None,
+                     voladura_data=None):
     ax = None
     ax2 = None
     avisolabels = False
@@ -1468,6 +1728,7 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
         btn_add_evento.setStyleSheet("""
             QPushButton { font-size: 11px; padding: 4px; background-color: #f0f0f0; border: 1px solid #ccc; border-radius: 3px; }
             QPushButton:checked { background-color: #ffcccc; border: 1px solid red; color: red; font-weight: bold; }
+            QPushButton:disabled { background-color: #e0e0e0; color: #999; border: 1px solid #ddd; }
         """)
         toolbar_layout.addWidget(btn_add_evento)
                 # Guardar referencias para reutilizar en llamadas posteriores
@@ -1524,97 +1785,59 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     # ============================================================
     barras_pluviometro = None
     if tiempo == "FECHA":
-        if modulo != "ANALISIS":
-            if mostrarlluvia == 0:
-                if pluviometro_data:
-                    idpluvio = str(pluviometro_data[0][0])
-                    estilo = ConfiguracionController.ctrlTraerEstiloEquipoGrafica(idproyecto, idpluvio, 0)
-                    df_pluviometro = pd.DataFrame(pluviometro_data, columns=['Codigo', 'Fecha', 'Lectura'])
-                    df_pluviometro['Fecha'] = pd.to_datetime(df_pluviometro['Fecha'])
-                    
-                    # Crear o reutilizar eje secundario
-                    if not hasattr(widget, 'mpl_ax2'):
-                        widget.mpl_ax2 = ax.twinx()
-                    ax2 = widget.mpl_ax2
-                    
-                    diferencia = df_pluviometro['Fecha'].max() - df_pluviometro['Fecha'].min()
-                    totaldias = diferencia.days
-                    ancho = 0.8
-                    if totaldias > 0:
-                        if totaldias < 100:
-                            ancho = totaldias / 100
-                        else:
-                            ancho = totaldias / 200
-                    
-                    if estilo:
-                        if posicionlluvia == 0:
-                            ax2.set_ylim(int(estilo[3]), 0)
-                        else:
-                            ax2.set_ylim(0, int(estilo[3]))
-                        barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'], color=estilo[5], width=ancho, label="Precipitación")
-                        ticks = generar_ticks_precipitacion(int(estilo[3]), int(estilo[4]))
-                        ax2.set_yticks(ticks)
-                    else:
-                        if posicionlluvia == 0:
-                            ax2.set_ylim(rango_max_lluvia, 0)
-                        else:
-                            ax2.set_ylim(0, rango_max_lluvia)
-                        barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'], color='cyan', width=ancho, alpha=0.5, label="Precipitación")
-                        ticks = generar_ticks_precipitacion(rango_max_lluvia, intervalo_lluvia)
-                        ax2.set_yticks(ticks)
-                    ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
+        if pluviometro_data:
+            # Con datos: se dibuja en cualquier módulo (incluido ANALISIS)
+            idpluvio = str(pluviometro_data[0][0])
+            estilo = ConfiguracionController.ctrlTraerEstiloEquipoGrafica(idproyecto, idpluvio, 0)
+            df_pluviometro = pd.DataFrame(pluviometro_data, columns=['Codigo', 'Fecha', 'Lectura'])
+            df_pluviometro['Fecha'] = pd.to_datetime(df_pluviometro['Fecha'])
+
+            if not hasattr(widget, 'mpl_ax2'):
+                widget.mpl_ax2 = ax.twinx()
+            ax2 = widget.mpl_ax2
+
+            ancho = calcular_ancho_barras(df_pluviometro['Fecha'])
+            if estilo:
+                if posicionlluvia == 0:
+                    ax2.set_ylim(int(estilo[3]), 0)
                 else:
-                    if not hasattr(widget, 'mpl_ax2'):
-                        widget.mpl_ax2 = ax.twinx()
-                    ax2 = widget.mpl_ax2
-                    
-                    if posicionlluvia == 0:
-                        ax2.set_ylim(rango_max_lluvia, 0)
-                    else:
-                        ax2.set_ylim(0, rango_max_lluvia)
-                    ticks = generar_ticks_precipitacion(rango_max_lluvia, intervalo_lluvia)
-                    ax2.set_yticks(ticks)
-                    ax2.axhline(y=0, color='cyan', linestyle='-', linewidth=2, alpha=0.5)
-                    ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
-                    barras_pluviometro = mpatches.Patch(color='cyan', alpha=0.5)
+                    ax2.set_ylim(0, int(estilo[3]))
+                barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'],
+                                             color=estilo[5], width=ancho, label="Precipitación")
+                ax2.set_yticks(generar_ticks_precipitacion(int(estilo[3]), int(estilo[4])))
             else:
-                if pluviometro_data:
-                    idpluvio = str(pluviometro_data[0][0])
-                    estilo = ConfiguracionController.ctrlTraerEstiloEquipoGrafica(idproyecto, idpluvio, 0)
-                    df_pluviometro = pd.DataFrame(pluviometro_data, columns=['Codigo', 'Fecha', 'Lectura'])
-                    df_pluviometro['Fecha'] = pd.to_datetime(df_pluviometro['Fecha'])
-                    
-                    if not hasattr(widget, 'mpl_ax2'):
-                        widget.mpl_ax2 = ax.twinx()
-                    ax2 = widget.mpl_ax2
-                    
-                    diferencia = df_pluviometro['Fecha'].max() - df_pluviometro['Fecha'].min()
-                    totaldias = diferencia.days
-                    ancho = 0.8
-                    if totaldias > 0:
-                        if totaldias < 100:
-                            ancho = totaldias / 100
-                        else:
-                            ancho = totaldias / 200
-                    
-                    if estilo:
-                        if posicionlluvia == 0:
-                            ax2.set_ylim(int(estilo[3]), 0)
-                        else:
-                            ax2.set_ylim(0, int(estilo[3]))
-                        barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'], color=estilo[5], width=ancho, label="Precipitación")
-                        ticks = generar_ticks_precipitacion(int(estilo[3]), int(estilo[4]))
-                        ax2.set_yticks(ticks)
-                    else:
-                        if posicionlluvia == 0:
-                            ax2.set_ylim(rango_max_lluvia, 0)
-                        else:
-                            ax2.set_ylim(0, rango_max_lluvia)
-                        barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'], color='cyan', width=ancho, alpha=0.5, label="Precipitación")
-                        ticks = generar_ticks_precipitacion(rango_max_lluvia, intervalo_lluvia)
-                        ax2.set_yticks(ticks)
-                    ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
-    
+                if posicionlluvia == 0:
+                    ax2.set_ylim(rango_max_lluvia, 0)
+                else:
+                    ax2.set_ylim(0, rango_max_lluvia)
+                barras_pluviometro = ax2.bar(df_pluviometro['Fecha'], df_pluviometro['Lectura'],
+                                             color='cyan', width=ancho, alpha=0.5, label="Precipitación")
+                ax2.set_yticks(generar_ticks_precipitacion(rango_max_lluvia, intervalo_lluvia))
+            ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
+
+        elif modulo != "ANALISIS" and mostrarlluvia == 0:
+            # Sin datos: eje vacío, solo en los módulos que lo tenían antes
+            if not hasattr(widget, 'mpl_ax2'):
+                widget.mpl_ax2 = ax.twinx()
+            ax2 = widget.mpl_ax2
+            if posicionlluvia == 0:
+                ax2.set_ylim(rango_max_lluvia, 0)
+            else:
+                ax2.set_ylim(0, rango_max_lluvia)
+            ax2.set_yticks(generar_ticks_precipitacion(rango_max_lluvia, intervalo_lluvia))
+            ax2.axhline(y=0, color='cyan', linestyle='-', linewidth=2, alpha=0.5)
+            ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
+            barras_pluviometro = mpatches.Patch(color='cyan', alpha=0.5)
+
+    etiquetas_lluvia = []
+    if barras_pluviometro is not None and hasattr(barras_pluviometro, 'patches'):
+        etiquetas_lluvia = configurar_lluvia_dinamica(
+            ax, ax2, barras_pluviometro, fontsize=max(etiquesize - 1, 6), mostrar_valor=(config[24] == 0))
+
+    col_voladuras = dibujar_voladuras(ax, voladura_data, tiempo, idproyecto,
+                                        fecha_inicio=fecha_inicio, fecha_fin=fecha_fin)
+    extras_leyenda = list(col_voladuras)
+        
     # ============================================================
     # DIBUJO DE LÍNEAS Y TENDENCIAS
     # ============================================================
@@ -1631,7 +1854,9 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
         else:
             equipo = idinstrumento
         
-        estilo = ConfiguracionController.ctrlTraerEstiloEquipoGrafica(idproyecto, idinstrumento, 0)
+        estilo = None
+        if str(idinstrumento).isdigit():
+            estilo = ConfiguracionController.ctrlTraerEstiloEquipoGrafica(idproyecto, idinstrumento, 0)
         if estilo:
             if vertices == 1:
                 linea = plot_linea_suavizada(
@@ -1757,15 +1982,10 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     
     plt.setp(ax.get_xticklabels(), rotation=90, ha="center", va="top", fontsize=etiquesize)
     plt.setp(ax.get_yticklabels(), fontsize=etiquesize)
-    
-    if modulo != "ANALISIS":
-        if mostrarlluvia == 0:
-            if tiempo == "FECHA" and ax2:
-                plt.setp(ax2.get_yticklabels(), fontsize=etiquesize)
-        else:
-            if tiempo == "FECHA" and ax2 and pluviometro_data:
-                plt.setp(ax2.get_yticklabels(), fontsize=etiquesize)
-    
+
+    if tiempo == "FECHA" and ax2 is not None:
+        plt.setp(ax2.get_yticklabels(), fontsize=etiquesize)
+
     if ejeymin != 0 or ejeymax != 0:
         if escala is None:
             ax.set_ylim(ejeymin * medida, ejeymax * medida)
@@ -1811,6 +2031,8 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     
     linea_fantasma = ax.axvline(x=num_inicio, color='red', linestyle='--', linewidth=1.5, alpha=0.6)
     linea_fantasma.set_visible(False)
+
+    configurar_coordenadas_solo_primario(ax, ax2, tiempo, decimales)
     
     instrumentos_dict = {}
     for idinstrumento, datos_equipo in df.groupby('Instrumento'):
@@ -1823,10 +2045,12 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     
     ev_globales, ev_especificos = dibujar_eventos(ax, idproyecto, "PRISMA", instrumentos_dict, fecha_inicio, fecha_fin)
     objetos_eventos = ev_globales + ev_especificos
+    objetos_eventos.extend(etiquetas_lluvia)
     registrar_handlers_eventos(widget, canvas, ev_globales, ev_especificos, marcador_evento, label_evento, linea_fantasma, check_ev_global, check_ev_equipo)
 
     if _objeto_qt_vivo(getattr(widget, 'label_total', None)):
         widget.label_total.setText(f"Total: {df['Instrumento'].nunique()}")
+        actualizar_estado_boton_evento(tiempo, btn_add_evento, check_ev_global, check_ev_equipo)
 
     # ============================================================
     # GUARDAR ESTADO EN EL CANVAS (para eventos globales)
@@ -1856,7 +2080,8 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
         'objetos_eventos': objetos_eventos,
         'ev_globales': ev_globales,
         'ev_especificos': ev_especificos,
-        'nombre_a_id': nombre_a_id
+        'nombre_a_id': nombre_a_id,
+        'barras_pluviometro': barras_pluviometro,
     }
     
     # ============================================================
@@ -1864,7 +2089,7 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     # ============================================================
     def actualizar_leyenda_local():
         actualizar_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro,
-                                 fuente, leyendazise)
+                                 fuente, leyendazise, extras=extras_leyenda)
     
     canvas.actualizar_leyenda_func = actualizar_leyenda_local
     actualizar_leyenda_local()
@@ -1875,7 +2100,7 @@ def procesar_grafica(widget, labeltendencia, data, idx_nombre, idx_fecha, idx_le
     if avisolabels:
         mostrar_mensaje("Ejes", "No se aplica la configuración de ejes.", "advertencia")
         
-def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, idx_nombre, idx_fecha, idx_lectura, idx_funda, idx_super, labelejex, labelejey, tipo, medida, tiempo, titulo, idproyecto, modulo, pluviometro_data=None, equipostendencia=None, dataterreno=None, fecha_inicio=None, fecha_fin=None):
+def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, idx_nombre, idx_fecha, idx_lectura, idx_funda, idx_super, labelejex, labelejey, tipo, medida, tiempo, titulo, idproyecto, modulo, pluviometro_data=None, equipostendencia=None, dataterreno=None, fecha_inicio=None, fecha_fin=None, voladura_data=None):    
     ax = None
     ax2 = None
     avisolabels = False
@@ -2020,7 +2245,7 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
             intervalo_dias = total_dias / 10
 
     config = SoftwareConfiguracion.obtenerDataSoftware()
-    SUAVIZADO_ESTADO = True if config[20] == 1 else False
+    SUAVIZADO_ESTADO = True if (config[20] == 1 or tipo == 'PP') else False
     titulozise, ejezise, etiquesize, leyendazise, cotasize = config[0], config[1], config[2], config[3], config[4]
     mostrarcota, vertices, lineatenden, grosortenden, colortenden = config[5], config[6], config[7], config[8], config[9]
     fuente, grosorlinea, grosorvertice, decimales = config[10], config[12], config[13], config[14]
@@ -2044,14 +2269,7 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
                 df_pluviometro = pd.DataFrame(pluviometro_data, columns=['Codigo', 'Fecha', 'Lectura'])
                 df_pluviometro['Fecha'] = pd.to_datetime(df_pluviometro['Fecha'])
                 ax2 = ax.twinx()
-                diferencia = df_pluviometro['Fecha'].max() - df_pluviometro['Fecha'].min()
-                totaldias = diferencia.days
-                ancho = 0.8
-                if totaldias > 0:
-                    if totaldias < 100:
-                        ancho = totaldias / 100
-                    else:
-                        ancho = totaldias / 200
+                ancho = calcular_ancho_barras(df_pluviometro['Fecha'])
                 if estilo:
                     if posicionlluvia == 0:
                         ax2.set_ylim(int(estilo[3]), 0)
@@ -2087,14 +2305,7 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
                 df_pluviometro = pd.DataFrame(pluviometro_data, columns=['Codigo', 'Fecha', 'Lectura'])
                 df_pluviometro['Fecha'] = pd.to_datetime(df_pluviometro['Fecha'])
                 ax2 = ax.twinx()
-                diferencia = df_pluviometro['Fecha'].max() - df_pluviometro['Fecha'].min()
-                totaldias = diferencia.days
-                ancho = 0.8
-                if totaldias > 0:
-                    if totaldias < 100:
-                        ancho = totaldias / 100
-                    else:
-                        ancho = totaldias / 200
+                ancho = calcular_ancho_barras(df_pluviometro['Fecha'])
                 if estilo:
                     if posicionlluvia == 0:
                         ax2.set_ylim(int(estilo[3]), 0)
@@ -2112,7 +2323,16 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
                     ticks = generar_ticks_precipitacion (rango_max_lluvia, intervalo_lluvia)
                     ax2.set_yticks(ticks)
                 ax2.set_ylabel("Precipitación (mm)", fontsize=ejezise, rotation=270, labelpad=15)
-    
+
+    etiquetas_lluvia = []
+    if barras_pluviometro is not None and hasattr(barras_pluviometro, 'patches'):
+        etiquetas_lluvia = configurar_lluvia_dinamica(
+            ax, ax2, barras_pluviometro, fontsize=max(etiquesize - 1, 6), mostrar_valor=(config[24] == 0))
+
+    col_voladuras = dibujar_voladuras(ax, voladura_data, tiempo, idproyecto,
+                                  fecha_inicio=fecha_inicio, fecha_fin=fecha_fin)
+    extras_leyenda = list(col_voladuras)
+
     # Graficar datos
     lineas = []
     lineas_principales = []
@@ -2430,6 +2650,7 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
 
     ev_globales, ev_especificos = dibujar_eventos(ax, idproyecto, tipo_evento, instrumentos_dict, fecha_inicio, fecha_fin)
     objetos_eventos = ev_globales + ev_especificos
+    objetos_eventos.extend(etiquetas_lluvia) 
     
     def toggle_ev_global(checked):
         for obj in ev_globales:
@@ -2455,15 +2676,21 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
         'toggle_ev_equipo': toggle_ev_equipo,
         'on_toggle_add_evento': on_toggle_add_evento,
     }
+
+    actualizar_estado_boton_evento(tiempo, btn_add_evento, check_ev_global, check_ev_equipo)
+
     # Los eventos nuevos deben respetar el estado actual de los checks
     for obj in ev_globales:
         obj.set_visible(check_ev_global.isChecked())
     for obj in ev_especificos:
         obj.set_visible(check_ev_equipo.isChecked())
+
+    configurar_coordenadas_solo_primario(ax, ax2, tiempo, decimales)
+    
     # =========================================================================
     def actualizar_leyenda():
         actualizar_leyenda_flujo(ax, canvas, figure, lineas, barras_pluviometro,
-                                 fuente, leyendazise)
+                                 fuente, leyendazise, extras=extras_leyenda)
 
     def on_resize(event):
         actualizar_leyenda()
@@ -2486,7 +2713,8 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
             mostrar_mensaje("Error", "No se pudo omitir la lectura.", "error")
                     
     def on_hover(event):
-        if event.inaxes != ax:
+        axes_validos = [a for a in (ax, ax2) if a is not None]
+        if event.inaxes not in axes_validos:
             if annot.get_visible(): annot.set_visible(False)
             if punto_resaltado.get_visible(): punto_resaltado.set_visible(False)
             if linea_fantasma.get_visible(): linea_fantasma.set_visible(False)
@@ -2604,7 +2832,13 @@ def procesar_grafica_piezometros(widget, labeltendencia, data, cotasmarcadas, id
             annot.set_zorder(999)
             canvas.draw_idle()
         else:
-            if annot.get_visible():
+            barra = None
+            if tiempo == "FECHA" and ax2 is not None:
+                barra = buscar_barra_lluvia(barras_pluviometro, event)
+            if barra:
+                mostrar_inspector_lluvia(ax, ax2, annot, punto_resaltado, barra, tiempo)
+                canvas.draw_idle()
+            elif annot.get_visible():
                 annot.set_visible(False)
                 punto_resaltado.set_visible(False)
                 canvas.draw_idle()
