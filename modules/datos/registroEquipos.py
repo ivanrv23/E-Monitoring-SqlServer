@@ -371,8 +371,7 @@ class RegistroEquipos:
                 lblrespuesta.setStyleSheet("color: orange;")
             elif respuesta == "SI":
                 if archivo_xml and tipo == "XML":
-                    carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{proyecto_id}/{id_acelero}')
-                    os.makedirs(carpeta_destino, exist_ok=True)
+                    carpeta_destino = AcelerografoController.ctrlRutaCarpetaAcelerografo(proyecto_id, "XML", nombre)
                     destino_xml = os.path.join(carpeta_destino, os.path.basename(archivo_xml))
                     try:
                         shutil.copy(archivo_xml, destino_xml)

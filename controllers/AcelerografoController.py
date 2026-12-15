@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 from utils.common.rutasarchivos import resource_path
 from models.AcelerografoModel import AcelerografoModel
 from utils.common.metodosGenerales import MetodosGenerales
@@ -142,6 +144,49 @@ class AcelerografoController:
     def _base_proyecto():
         return os.path.dirname(resource_path('resources'))
 
+    @staticmethod
+    def ctrlObtenerRutaAcelerografoPorFecha(proyecto_id, id_acelerografo, fecha_ini, fecha_fin):
+        return AcelerografoModel.mdlObtenerRutaAcelerografoPorFecha(proyecto_id, id_acelerografo, fecha_ini, fecha_fin)
+
+    @staticmethod
+    def ctrlRenombrarCarpetaXML(proyecto_id, nombre_antiguo, nombre_nuevo):
+        """Si se renombra un acelerógrafo, mueve su carpeta XML al nombre nuevo."""
+        ant = AcelerografoController.ctrlRutaCarpetaAcelerografo(proyecto_id, "XML", nombre_antiguo, crear=False)
+        nue = AcelerografoController.ctrlRutaCarpetaAcelerografo(proyecto_id, "XML", nombre_nuevo, crear=False)
+        if os.path.isdir(ant) and not os.path.exists(nue):
+            os.makedirs(os.path.dirname(nue), exist_ok=True)
+            shutil.move(ant, nue)
+
+    @staticmethod
+    def ctrlEliminarCarpetasAcelerografo(proyecto_id, id_acelerografo, nombre):
+        """Borra la carpeta vieja (por id) y las nuevas (XML y FTP-API, por nombre)."""
+        rutas = [os.path.join(resource_path('resources'), 'workspace', 'ACELEROGRAFOS',
+                              f'proyecto{proyecto_id}', str(id_acelerografo))]
+        for tipo in ("XML", "FTP_API"):
+            rutas.append(AcelerografoController.ctrlRutaCarpetaAcelerografo(
+                proyecto_id, tipo, nombre, crear=False))
+        for ruta in rutas:
+            if os.path.isdir(ruta):
+                shutil.rmtree(ruta, ignore_errors=True)
+
+    @staticmethod
+    def ctrlRutaCarpetaAcelerografo(proyecto_id, tipo, nombre_acelerografo, crear=True):
+        """
+        <proyecto>/resources/workspace/proyecto{id}/Acelerografos/{XML|FTP-API}/{nombre}
+        tipo: 'XML' o 'FTP_API' (como está en la BD)
+        crear=False: solo calcula la ruta, no crea carpetas (para lectura).
+        """
+        subcarpeta = "FTP-API" if tipo == "FTP_API" else "XML"
+        nombre_limpio = re.sub(r'[<>:"/\\|?*]', "_", str(nombre_acelerografo)).strip() or "SIN_NOMBRE"
+        ruta = os.path.join(
+            AcelerografoController._base_proyecto(),
+            "resources", "workspace", f"proyecto{proyecto_id}",
+            "Acelerografos", subcarpeta, nombre_limpio
+        )
+        if crear:
+            os.makedirs(ruta, exist_ok=True)
+        return ruta
+    
     @staticmethod
     def ctrlRutaARelativa(ruta):
         """C:\\laragon\\www\\App\\resources\\workspace\\x -> resources/workspace/x"""

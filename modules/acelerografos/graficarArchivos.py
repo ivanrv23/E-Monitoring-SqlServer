@@ -23,6 +23,7 @@ from controllers.AcelerografoController import AcelerografoController
 from scipy.signal import detrend
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
+from matplotlib.patches import FancyBboxPatch, Rectangle
 
 G = 9.80665
 
@@ -524,8 +525,24 @@ def configurar_graficos(resultados, titulo_principal, ejeymin, ejeymax, ejeyprin
     fig.subplots_adjust(top=0.9, bottom=0.1, left=0.1, right=0.95, hspace=0.1)
     return fig, avisolabels
 
-def obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis=None):
-    print(">>> obtener_ruta_base llamada:", proyecto_id, id_acelerografo, fecha_analisis)
+def _carpeta_tiene_datos(ruta, fecha_analisis=None):
+    """True si la carpeta existe y tiene datos (de esa fecha, si se indica)."""
+    if not os.path.isdir(ruta):
+        return False
+    if fecha_analisis:
+        sufijo = f".{fecha_analisis[0]}.{int(fecha_analisis[1]):03d}"
+        return any(n.endswith(sufijo) for n in os.listdir(ruta))
+    return bool(os.listdir(ruta))
+
+def obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis=None, nombre_acelerografo=None):
+    # 1) Ruta nueva (por nombre): workspace/proyecto{id}/Acelerografos/XML/{nombre}
+    if nombre_acelerografo:
+        ruta_nueva = AcelerografoController.ctrlRutaCarpetaAcelerografo(
+            proyecto_id, "XML", nombre_acelerografo, crear=False)
+        if _carpeta_tiene_datos(ruta_nueva, fecha_analisis):
+            return ruta_nueva
+
+    # 2) Ruta antigua (lo que ya estaba guardado)
     ruta_defecto = os.path.join(
         resource_path('resources'), 'workspace', 'ACELEROGRAFOS',
         f'proyecto{proyecto_id}', str(id_acelerografo))
@@ -536,9 +553,9 @@ def obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis=None):
                 proyecto_id, id_acelerografo, dia, dia + timedelta(days=1))
         except Exception:
             ruta = ""
-        ruta = AcelerografoController.ctrlRutaAAbsoluta(ruta)  
+        ruta = AcelerografoController.ctrlRutaAAbsoluta(ruta)
         if ruta:
-            if os.path.isfile(ruta):          # si guardaste un archivo, usar su carpeta
+            if os.path.isfile(ruta):
                 ruta = os.path.dirname(ruta)
             if os.path.isdir(ruta):
                 return ruta
@@ -580,6 +597,29 @@ def _canales_xml(resultados, tipo, unidad):
         raise ValueError("No se encontraron componentes HNE/HNN/HNZ.")
     return t, canales, unidad
 
+def mostrar_imagen_sin_datos(widget, texto="No hay datos para la fecha seleccionada"):
+    fig = Figure(figsize=(12, 6))
+    ax = fig.add_subplot(111)
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    ax.set_aspect('equal')
+    ax.axis('off')
+    gris = '#9e9e9e'
+
+    # Calendario
+    ax.add_patch(FancyBboxPatch((3.5, 3.8), 3, 3, boxstyle="round,pad=0.1",
+                                fc='#f5f5f5', ec=gris, lw=2.5))
+    ax.add_patch(Rectangle((3.4, 5.9), 3.2, 0.9, fc=gris, ec=gris))
+    ax.plot([4.2, 4.2], [6.6, 7.3], color=gris, lw=4, solid_capstyle='round')
+    ax.plot([5.8, 5.8], [6.6, 7.3], color=gris, lw=4, solid_capstyle='round')
+
+    # X en el centro
+    ax.plot([4.5, 5.5], [4.4, 5.4], color='#d62728', lw=5, solid_capstyle='round')
+    ax.plot([4.5, 5.5], [5.4, 4.4], color='#d62728', lw=5, solid_capstyle='round')
+
+    ax.text(5, 2.6, texto, ha='center', va='center', fontsize=14, color='#555555')
+    mostrar_grafico_en_widget(widget, fig)
+
 def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, id_acelerografo,
                                     nombre_acelerografo, unidad_g, fecha_analisis=None,
                                     tiempo_minimo=None, tiempo_maximo=None, unidad=None):
@@ -587,16 +627,16 @@ def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, i
         tmin_plot = hora_a_segundos(tiempo_minimo) if tiempo_minimo else None
         tmax_plot = hora_a_segundos(tiempo_maximo) if tiempo_maximo else None
         colores = ['red', 'blue', 'green']
-        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis)
+        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis, nombre_acelerografo)
 
         if not os.path.exists(ruta_base):
-            mostrar_mensaje("Error", f"Directorio no encontrado: {ruta_base}", "error")
-            return
+            mostrar_imagen_sin_datos(widget_grafico)
+            return False
 
         archivos_xml = [a for a in os.listdir(ruta_base) if a.lower().endswith('.xml')]
         if not archivos_xml:
-            mostrar_mensaje("Error", f"No se encontró archivo XML para {nombre_acelerografo}", "error")
-            return
+            mostrar_imagen_sin_datos(widget_grafico)
+            return False
         archivo_xml = os.path.join(ruta_base, archivos_xml[0])
 
         patron_archivo = re.compile(r'^.+\.(HN[E|N|Z])\.D?\.(\d{4}\.\d{3})$')
@@ -619,8 +659,8 @@ def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, i
             fecha_seleccionada = fechas_ordenadas[0] if fechas_ordenadas else None
 
         if not fecha_seleccionada:
-            mostrar_mensaje("Error", "No se encontraron archivos para la fecha seleccionada.", "error")
-            return
+            mostrar_imagen_sin_datos(widget_grafico)
+            return False
 
         archivos = archivos_por_fecha[fecha_seleccionada][-3:]
         tree = ET.parse(archivo_xml)
@@ -643,8 +683,10 @@ def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, i
                   f"({tiempo_minimo} - {tiempo_maximo})")
         fig = _figura_aceleraciones(t, canales, titulo, unidad, estilo='pico')
         mostrar_grafico_en_widget(widget_grafico, fig)
+        return True
     except Exception as e:
         mostrar_mensaje("Error", f"Error de procesamiento: {str(e)}", "error")
+        return False
 
 def hora_a_segundos(hora_str):
     """Convierte tiempo en formato HH:MM:SS a segundos desde la medianoche"""
@@ -656,17 +698,17 @@ def hora_a_segundos(hora_str):
     h, m, s = map(float, hora_str.split(':'))
     return h * 3600 + m * 60 + s
 
-def generar_csvs_para_fecha(proyecto_id, id_acelerografo, tipo_dato, 
-                           fecha_analisis=(2025, 171), 
-                           hora_analisis=('14:28:00', '15:28:00'), 
-                           unidadg=False):
+def generar_csvs_para_fecha(proyecto_id, id_acelerografo, tipo_dato,
+                           fecha_analisis=(2025, 171),
+                           hora_analisis=('14:28:00', '15:28:00'),
+                           unidadg=False, nombre_acelerografo=None):
     try:
         # Convertir horas a segundos
         tmin_sec = hora_a_segundos(hora_analisis[0])
         tmax_sec = hora_a_segundos(hora_analisis[1])
         
         # Construir ruta base del acelerógrafo
-        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis)
+        ruta_base = obtener_ruta_base(proyecto_id, id_acelerografo, fecha_analisis, nombre_acelerografo)
         
         # Verificar si existe el directorio
         if not os.path.exists(ruta_base):
