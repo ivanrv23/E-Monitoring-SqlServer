@@ -11,5 +11,8 @@ __pycache__/
 *.docx
 *.log
 *.xml
-resources/workspace/ACELEROGRAFOS/
+resources/workspace/
+# Excluir únicamente estos dos archivos
+!workspace/dataequipos.xlsx
+!workspace/zipequipos.zip
 *.env

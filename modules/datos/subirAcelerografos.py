@@ -592,9 +592,7 @@ class SubirAcelerografos:
                 delete = AcelerografoController.ctrlEliminarDataAcelerografos(idproyecto, respuesta)
                 if delete:
                     for acelero in respuesta:
-                        ruta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{idproyecto}/{acelero[4]}')
-                        if os.path.exists(ruta_destino) and os.path.isdir(ruta_destino):
-                            shutil.rmtree(ruta_destino)
+                        AcelerografoController.ctrlEliminarCarpetasAcelerografo(idproyecto, acelero[4], acelero[3])
                     TreeCheckbox.eliminarCheckboxGrupo(treewidget, idzona, grupo, tipo)
                     reiniciarvistas("Acelerógrafo")
                 else:
@@ -691,8 +689,10 @@ class SubirAcelerografos:
                 respuesta = AcelerografoController.ctrlActualizarAcelerografo(datos, data)
 
                 if respuesta:
+                    if nombre != nombreactual:
+                        AcelerografoController.ctrlRenombrarCarpetaXML(idproyecto, nombreactual, nombre)
                     if archivo_xml and tipo == "XML":
-                        carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{idproyecto}/{idacelero}')
+                        carpeta_destino = AcelerografoController.ctrlRutaCarpetaAcelerografo(idproyecto, "XML", nombre)
                         # Verificar si la carpeta de destino existe, si no, créala
                         if not os.path.exists(carpeta_destino):
                             os.makedirs(carpeta_destino)
@@ -749,9 +749,7 @@ class SubirAcelerografos:
             if respuesta:
                 delete = AcelerografoController.ctrlEliminarAcelerografoData(idproyecto, respuesta)
                 if delete:
-                    ruta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{idproyecto}/{idacelerografo}')
-                    if os.path.exists(ruta_destino) and os.path.isdir(ruta_destino):
-                        shutil.rmtree(ruta_destino)
+                    AcelerografoController.ctrlEliminarCarpetasAcelerografo(idproyecto, idacelerografo, nombreacelero)
                     TreeCheckbox.eliminarCheckbox(treewidget, nombregrupo, idinstrumento, tipolista)
                     reiniciarvistas("Acelerógrafo")
                 else:
@@ -856,11 +854,15 @@ class SubirAcelerografos:
     def confirmarSeleccion(dialog, main, combo, file_path_edit, proyecto_id):
         selected_tuple = combo.currentData()
         files = file_path_edit.text().split(", ")
-        
-        carpeta_destino = resource_path(f'resources/workspace/ACELEROGRAFOS/proyecto{proyecto_id}/{selected_tuple}')
-        # Verificar si la carpeta de destino existe, si no, créala
-        if not os.path.exists(carpeta_destino):
-            os.makedirs(carpeta_destino)
+
+        # tipo del acelerógrafo (última columna de la tabla acelerografos)
+        tipo = "XML"
+        for fila in AcelerografoController.ctrlObtenerAcelerografos(proyecto_id) or []:
+            if fila[0] == selected_tuple:
+                tipo = fila[-1]
+                break
+        carpeta_destino = AcelerografoController.ctrlRutaCarpetaAcelerografo(
+            proyecto_id, tipo, combo.currentText())
         
         for file in files:
             try:

@@ -157,9 +157,11 @@ class AcelerografosView:
         lista = EquiposAcelerografos.obtener_todos_elementos_marcados(tree_actual)
         if lista:
             aceleromarcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
+            nombre_acelerografo = None
             for componente, listaacelero in aceleromarcados:
                 for acelero in listaacelero:
                     idacelerografo = acelero[2]
+                    nombre_acelerografo = acelero[0]
             if idacelerografo:
                 def _a_datetime(valor):
                     if isinstance(valor, datetime):
@@ -177,7 +179,7 @@ class AcelerografosView:
                 if hora_inicio > hora_fin:
                     hora_inicio = fechafinal.strftime("%H:%M:%S")
                     hora_fin = fechainicial.strftime("%H:%M:%S")
-                generar_csvs_para_fecha(AcelerografosView.idproyecto, idacelerografo, tipografica, añodia, horario, unidadg)
+                generar_csvs_para_fecha(AcelerografosView.idproyecto, idacelerografo, tipografica, añodia, horario, unidadg, nombre_acelerografo)
 
     @staticmethod
     def _calcularUnimedidaUmbral(tipo):
@@ -544,12 +546,12 @@ class AcelerografosView:
                 fechafinal = datetime.strptime(AcelerografosView.acelerografofecha, "%Y-%m-%d")
                 añodia = (fechafinal.year, fechafinal.timetuple().tm_yday)
 
-                procesar_graficos_acelerografos(
+                resultado = procesar_graficos_acelerografos(
                     widget_acelerografos, graficatipo, AcelerografosView.idproyecto,
                     idacelerografo, nombre_acelerografo, unidadg, añodia,
                     AcelerografosView.horainicial, AcelerografosView.horafinal,
                     unidad=AcelerografosView._unidadActual())
-                graficado_exitoso = True
+                graficado_exitoso = resultado is not False
         
         # REPINTAR UMBRALES (igual que inclinómetros)
         if graficado_exitoso:
