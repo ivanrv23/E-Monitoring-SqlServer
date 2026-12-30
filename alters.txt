@@ -240,3 +240,28 @@ CREATE TABLE [dbo].[reporte_historial](
  CONSTRAINT [UQ_reporte_historial_proyecto] UNIQUE ([id_proyecto])
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 GO
+
+-----------------------------30/12/2026--------------------
+IF OBJECT_ID('dbo.tiltmeter', 'U') IS NULL
+CREATE TABLE dbo.tiltmeter (
+    id_tiltmeter        INT IDENTITY(1,1) PRIMARY KEY,
+    id_proyecto         INT NOT NULL,
+    nombre_tiltmeter    NVARCHAR(100) NOT NULL,
+    este_tiltmeter      DECIMAL(18,6),
+    norte_tiltmeter     DECIMAL(18,6),
+    elevacion_tiltmeter DECIMAL(18,6),
+    azimut_tiltmeter    INT,
+    estado_tiltmeter    INT NOT NULL DEFAULT 1
+);
+
+-------------------------------------------------------
+
+IF OBJECT_ID('dbo.tiltmeter_detalle1006', 'U') IS NULL
+CREATE TABLE dbo.tiltmeter_detalle1006 (
+    id_detalle    INT IDENTITY(1,1) PRIMARY KEY,
+    id_tiltmeter  INT NOT NULL,
+    fecha_detalle DATETIME2(0) NOT NULL,
+    eje_x         DECIMAL(18,6) NOT NULL,
+    eje_y         DECIMAL(18,6) NOT NULL,
+    temperatura   DECIMAL(9,3) NULL
+);
