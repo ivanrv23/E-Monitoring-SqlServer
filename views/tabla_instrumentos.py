@@ -1,3 +1,5 @@
+import math
+
 """Una hoja por instrumento: título, texto y tabla resumen."""
 from datetime import date, datetime, timedelta
 
@@ -8,6 +10,7 @@ from docx.shared import Inches, Pt, RGBColor
 
 from views.tabla_aceleraciones import AZUL, _escribir, _sombrear
 from views.tabla_evento import EVENTO, NIVELES
+
 
 FMT = "%Y-%m-%d %H:%M:%S"
 CUERDA, MANUAL = "Piezómetros Cuerda Vibrante", "Piezómetros Casagrande"
@@ -58,11 +61,14 @@ def _lista(arbol, modulo, top, grupo):
 
 
 def _series(k, columna):
-    """{codigo: [(fecha, valor)]} ordenado. En las filas, la columna 1 es el código."""
+    """{codigo: [(fecha, valor)]} ordenado. Columna 1 = código, columna 2 = fecha."""
+    from utils.common.metodosGenerales import MetodosGenerales
     series = {}
     for fila in (k or {}).get("datos", []):
-        fecha = next((x for x in fila if isinstance(x, date)), None)
-        if fecha is None or fila[columna] is None:
+        fecha = fila[2]
+        if isinstance(fecha, str):
+            fecha = MetodosGenerales._parsear_fecha_segura(fecha)
+        if not isinstance(fecha, date) or fila[columna] is None:
             continue
         if not isinstance(fecha, datetime):
             fecha = datetime(fecha.year, fecha.month, fecha.day)
@@ -70,7 +76,6 @@ def _series(k, columna):
     for s in series.values():
         s.sort()
     return series
-
 
 def _velocidad_por_dia(serie):
     """Cambio entre la última lectura y la anterior de al menos 24 h antes."""
@@ -99,6 +104,7 @@ def _leer(idproyecto, modulo, c, lista, grupo):
     cfg = SoftwareConfiguracion.obtenerDataSoftware()
     fin = datetime.now()
     ini = fin - timedelta(days=c["rango"]) if c["rango"] else datetime(2000, 1, 1)
+    ini = min(ini, EVENTO["fecha"] - timedelta(days=7))
     p = {"id_proyecto": idproyecto, "modulo": modulo, "id_componente": c["id_componente"],
          "tipo": c["calculo"], "unidad": c["unidad_valor"], "pluviometro": False,
          "fecha_inicio": ini.strftime(FMT), "fecha_fin": fin.strftime(FMT)}
@@ -150,8 +156,40 @@ def _leer(idproyecto, modulo, c, lista, grupo):
             print("[TDR]", c["equipo"], p["tipo"], repr(k["datos"])[:1500])
     return {}
 
+def _filas_incli(idproyecto, arbol, items):
+    """[componente, código, profundidad, velocidad resultante máxima]"""
+    from services.reportes.automatico.graficas_extra import _leer as leer_incli
+    filas = {}
+    for c in items:
+        idc, _, equipo = str(c.get("id_componente") or "").partition("|")
+        nombre, codigos = arbol.listar_equipos("INCLINOMETROS", idc)
+        for cod in ([equipo] if equipo else codigos):
+            prof, vel = "—", "—"
+            try:
+                # de uno en uno: el controlador solo devuelve el primer inclinómetro
+                lista, _n = arbol.lista_para(
+                    {"modulo": "INCLINOMETROS", "id_componente": f"{idc}|{cod}"})
+                lecturas = leer_incli({"id_proyecto": idproyecto}, lista) if lista else {}
+                fechas = sorted(lecturas)
+                previas = [f for f in fechas[:-1]
+                           if (fechas[-1] - f).total_seconds() >= 86400]
+                print("[Incli]", cod, "lecturas:", len(fechas))
+                if previas:
+                    f0, f1 = previas[-1], fechas[-1]
+                    dias = (f1 - f0).total_seconds() / 86400
+                    z, v = max(
+                        ((z, math.hypot(a - lecturas[f0][z][0], b - lecturas[f0][z][1]) / dias)
+                         for z, (a, b) in lecturas[f1].items() if z in lecturas[f0]),
+                        key=lambda x: x[1])
+                    prof, vel = f"{z:.1f} m", f"{v:.3f} mm/día"
+            except Exception as e:
+                print(f"[Instrumentos] INCLINOMETROS {cod}: {e}")
+            filas[(nombre, cod)] = [nombre, cod, prof, vel]
+    return list(filas.values())
 
 def _filas(idproyecto, arbol, modulo, items):
+    if modulo == "INCLINOMETROS":
+        return _filas_incli(idproyecto, arbol, items)
     """[[componente, codigo, ...valores]] sin repetir equipos."""
     filas = {}
     for c in items:

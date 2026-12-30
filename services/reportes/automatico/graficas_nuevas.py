@@ -9,7 +9,7 @@ from matplotlib import dates as mdates
 from matplotlib.figure import Figure
 
 FMT = "%Y-%m-%d %H:%M:%S"
-FECHA_EVENTO = datetime(2026, 11, 27, 14, 59, 42)   # la del texto del resumen
+FECHA_EVENTO = datetime(2026, 3, 15, 14, 59, 42)   # solo para probar
 DIAS_ANTES, DIAS_DESPUES = 7, 7                     # ventana de la variación de nivel
 
 TIPOS_MAPA_INCLI = {"MCAL", "MAPA"}
@@ -73,51 +73,36 @@ def graficas_incli(p, lista, nombre):
 
 # ── Piezómetros ──
 def variacion_nivel(p, lista, cfg):
-    """[(nombre_piezometro, png)] : cambio de nivel (mm) respecto a la lectura previa al sismo."""
+    """[(titulo, png)] : la misma gráfica post evento de la vista de piezómetros."""
     from controllers.PiezometroController import PiezometroController as PC
     from views.piezometros_view import PiezometrosView
+    from utils.shared import panel_post_evento as vpe
 
-    ini = FECHA_EVENTO - timedelta(days=DIAS_ANTES)
-    fin = FECHA_EVENTO + timedelta(days=DIAS_DESPUES)
-    res = []
-    # (tipo en el árbol, consulta, columna del nivel freático)
-    for tipo, consulta, col in (
-            ("Piezómetros Cuerda Vibrante", PC.ctrlCalcularPiezometrosCuerda, 8),
-            ("Piezómetros Casagrande", PC.ctrlCalcularPiezometrosCasaGrande, 5)):
+    ini = (FECHA_EVENTO - timedelta(days=3650)).strftime(FMT)
+    fin = datetime.now()
+    valores = {}
+    for tipo, consulta, es_cuerda in (
+            ("Piezómetros Cuerda Vibrante", PC.ctrlCalcularPiezometrosCuerda, True),
+            ("Piezómetros Casagrande", PC.ctrlCalcularPiezometrosCasaGrande, False)):
         marcados, _ = PiezometrosView.obtenerListaPiezometrosMarcados(lista, tipo)
-        for region, piezo in marcados:
-            try:
-                filas = consulta(p["id_proyecto"], [(region, piezo)],
-                                 ini.strftime(FMT), fin.strftime(FMT), cfg[16], 1)
-                if not filas:
-                    continue
-                df = pd.DataFrame({
-                    "fecha": pd.to_datetime([f[2] for f in filas], errors="coerce"),
-                    "nivel": pd.to_numeric([f[col] for f in filas], errors="coerce"),
-                }).dropna().sort_values("fecha")
-                df = df[df["fecha"].between(ini, fin)]
-                previas = df[df["fecha"] <= FECHA_EVENTO]
-                if previas.empty or len(previas) == len(df):
-                    continue          # hace falta una lectura antes y otra después
-                delta = (df["nivel"] - previas["nivel"].iloc[-1]) * 1000
+        if not marcados:
+            continue
+        try:
+            datos = consulta(p["id_proyecto"], marcados, ini, fin.strftime(FMT), cfg[16], 1)
+            if datos:
+                valores.update(vpe.calcular(datos, vpe.COL_NF[es_cuerda], FECHA_EVENTO, fin))
+        except Exception:
+            traceback.print_exc()
 
-                fig = Figure(figsize=(10, 4.8))
-                ax = fig.subplots()
-                ax.plot(df["fecha"], delta, marker="o", markersize=3)
-                ax.axvline(FECHA_EVENTO, color="red", linestyle="--", label="Sismo")
-                ax.axhline(0, color="gray", linewidth=0.8)
-                ax.set_title(f"Variación de nivel - {piezo[0]}")
-                ax.set_ylabel("Variación (mm)")
-                ax.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m %H:%M"))
-                ax.grid(alpha=0.3)
-                ax.legend()
-                fig.autofmt_xdate()
-                fig.tight_layout()
-                res.append((str(piezo[0]), _png(fig)))
-            except Exception:
-                traceback.print_exc()   # un piezómetro con error no detiene los demás
-    return res
-
+    if not valores:
+        return []
+    anterior = dict(vpe._estado)     # para no alterar lo elegido en la vista
+    try:
+        vpe._estado.update(bandas=True, tendencia=False, limite=None, evento=FECHA_EVENTO)
+        png = _png(vpe.crear_figura(valores, 1000, "mm/d"))
+    finally:
+        vpe._estado.update(anterior)
+    return [("Post evento", png)]
 
 # ── Celdas ──
 def _mapa_celdas(idproyecto, lista):
@@ -127,9 +112,11 @@ def _mapa_celdas(idproyecto, lista):
 
     celdas, _ = CeldasView.obtenerListaCeldasMarcadas(lista, "Celdas de Asentamiento")
     ids = [celda[1] for _, celda in celdas if celda[1]]
+    print("[MAPA] ids:", ids)
     if not ids:
         return None
     filas, fin = CeldaModel.mdlObtenerLecturasMapaCalor(f"celda_detalle{idproyecto}", ids, None)
+    print("[MAPA] filas:", len(filas or []))
     if not filas:
         return None
     return _png(mc.crear_figura(*mc.calcular_matriz(filas, ids, fin)))

@@ -66,12 +66,15 @@ def _tiempo_horas(modulo, calculo, defecto):
 
 
 def _graficas_por_tipo(c, base, lista, cfg, fin, omitidos):
+    if base["tipo"] == "VPE":
+        return []
     """Una gráfica por cada tipo del módulo: [(nombre_tipo, png, png_12h)]."""
     modulo, salida = base["modulo"], []
 
     for tipo, nombre_tipo in TIPOS[modulo].items():
-        if tipo == "VPE":      # se genera aparte con variacion_nivel
+        if tipo != base["tipo"]:
             continue
+
         etiqueta = f"{c['grupo']} · {nombre_tipo} · {c['equipo']}"
         try:
             unidades = [v for _n, v in unidades_para(modulo, tipo)]
@@ -84,6 +87,9 @@ def _graficas_por_tipo(c, base, lista, cfg, fin, omitidos):
             es_tilt = modulo == "TILTMETER"
             proveedor = graficas_nuevas.proveedor if es_tilt else PROVEEDORES[modulo][0]
             k = proveedor(p, lista, cfg)
+            if modulo == "INCLINOMETROS":
+                print("[DBG]", tipo, p["unidad"], p["tiempo"], p["fecha_inicio"], p["fecha_fin"], bool(k))
+
             if not k:
                 omitidos.append(f"{etiqueta}: sin datos en el rango")
                 continue
@@ -116,6 +122,8 @@ def graficar_anexos(vista, idproyecto, nombreproyecto, arbol=None):
     celdas, pos_celdas = [], None
 
     for c in vista.configuraciones():
+        print("CFG:", c["seccion"], c["instrumento"], c["equipo"],
+              c.get("id_componente"), c.get("calculo"), c.get("rango"))
         if c["seccion"] != "anexos":
             continue
         etiqueta = f"{c['grupo']} · {c['equipo']}"
@@ -132,13 +140,12 @@ def graficar_anexos(vista, idproyecto, nombreproyecto, arbol=None):
 
             fin = datetime.now()
             ini = fin - timedelta(days=c["rango"]) if c["rango"] else datetime(2000, 1, 1)
-            if c["calculo"] in ("MAPA", "SEGMENTO"):
-                c = dict(c, calculo="DAAB")
+
             p = {
                 "id_proyecto": idproyecto, "modulo": modulo,
                 "id_componente": c["id_componente"], "tipo": c["calculo"],
                 "unidad": c["unidad_valor"],
-                "tiempo": tiempos_para(modulo, c["calculo"])[0][1],
+                "tiempo": None,
                 "fecha_inicio": ini.strftime(FMT), "fecha_fin": fin.strftime(FMT),
                 "pluviometro": True,
                 "umbrales": True,
@@ -154,40 +161,41 @@ def graficar_anexos(vista, idproyecto, nombreproyecto, arbol=None):
             p["nombre_componente"] = nombre
 
             titulo = f"{c['grupo']} - {c['equipo']}"
-            for nombre_tipo, png, png12 in _graficas_por_tipo(c, p, lista, cfg, fin, omitidos):
-                imagenes.append((titulo, f"{c['equipo']} · {nombre_tipo}", png, png12))
+            if graficas_nuevas.es_nuevo(p):      # mapa de calor, segmento, VPE
+                nuevas = graficas_nuevas.generar(p, lista, cfg)
+                for _cod, tit, img in nuevas:
+                    imagenes.append((titulo, f"{c['equipo']} · {tit}", img, None))
+                if not nuevas:
+                    omitidos.append(f"{etiqueta}: sin datos para {c['calculo_nombre']}")
+            else:
+                for nombre_tipo, png, png12 in _graficas_por_tipo(c, p, lista, cfg, fin, omitidos):
+                    imagenes.append((titulo, f"{c['equipo']} · {nombre_tipo}", png, png12))
 
-            # Gráficas especiales de cada instrumento
-            if modulo == "PIEZOMETROS":
-                nf = tipo_por_nombre(modulo, "nivel", "fre")
-                pn = dict(p, tipo=nf, unidad=unidades_para(modulo, nf)[0][1],
-                          tiempo=tiempos_para(modulo, nf)[0][1])
-                for piezo, img in graficas_nuevas.variacion_nivel(pn, lista, cfg):
-                    imagenes.append((titulo, f"{piezo} · Variación de nivel", img, None))
-            # Gráficas especiales de inclinómetros
-            if modulo == "INCLINOMETROS":
-                try:
-                    for tit, g, g12 in graficas_nuevas.graficas_incli(p, lista, c["equipo"]):
-                        imagenes.append((titulo, f"{c['equipo']} · {tit}", g, g12))
-                except Exception as e:
-                    traceback.print_exc()
-                    omitidos.append(f"{etiqueta}: {e}")
-
-        except Exception as e:          # <- esto es lo que falta
+        except Exception as e:
             traceback.print_exc()
-            omitidos.append(f"{etiqueta}: error ({e})")
+            omitidos.append(f"{etiqueta}: {e}")
 
-    try:
-        g, o = graficas_celdas(idproyecto, celdas, arbol, cfg)
-        nuevos = graficas_nuevas.mapas_celdas(idproyecto, celdas, arbol)
-        if nuevos:      # reemplaza el mapa de calor antiguo del reporte
-            g = nuevos + [x for x in g if "Mapa de calor" not in x[1]]
-        pos = len(imagenes) if pos_celdas is None else pos_celdas
-        imagenes[pos:pos] = g
-        omitidos += o
-    except Exception as e:
-        traceback.print_exc()
-        omitidos.append(f"Celdas de asentamiento: error ({e})")
+
+    g, o = [], []
+    for c in celdas:
+        try:
+            nombre = c["calculo_nombre"]
+            es_mapa = "mapa" in nombre.lower()
+            if es_mapa:
+                mapa = graficas_nuevas.mapas_celdas(idproyecto, [c], arbol)
+                g += mapa
+                if not mapa:
+                    o.append(f"Celdas · {c['equipo']}: sin datos para el mapa")
+            else:
+                todas, om = graficas_celdas(idproyecto, [c], arbol, cfg)
+                g += [x for x in todas if x[1].endswith(nombre)]
+                o += om
+        except Exception as e:
+            traceback.print_exc()
+            omitidos.append(f"Celdas: error ({e})")
+    pos = len(imagenes) if pos_celdas is None else pos_celdas
+    imagenes[pos:pos] = g
+    omitidos += o
     return imagenes, omitidos
 
 def equipos_por_modulo(idproyecto, nombreproyecto):
@@ -434,7 +442,10 @@ def generar_docx(vista, idproyecto, nombreproyecto=""):
 
         # Una hoja por gráfica
         imagenes, omitidos = graficar_anexos(vista, idproyecto, nombreproyecto)
+        print("[IMG] antes:", [x[1] for x in imagenes])
         imagenes = _guardar_graficas(idproyecto, imagenes)
+        print("[IMG] después:", [x[1] for x in imagenes])
+        print("[IMG] borradas:", _borradas(idproyecto))
         primero = {}
         for img in imagenes:
             primero.setdefault(img[0], len(primero))
