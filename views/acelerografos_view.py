@@ -1,4 +1,3 @@
-import threading
 from PySide6.QtCore import Qt, QTimer
 from datetime import datetime
 from PySide6.QtWidgets import (QWidget, QTreeWidget, QPushButton, QComboBox, QLineEdit)
@@ -393,6 +392,38 @@ class AcelerografosView:
         marcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
         return len(marcados) == 1 and AcelerografosView._esAcelerografoXML(marcados)
 
+    @staticmethod
+    def iniciarAsistenteVozAcelerografos(tree_actual, boton_voz):
+        if not AcelerografosView.idproyecto:
+            return
+
+        lista = EquiposAcelerografos.obtener_todos_elementos_marcados(tree_actual)
+        aceleromarcados = []
+        if lista:
+            aceleromarcados = AcelerografosView.obtenerListaEquiposMarcados(lista, "Acelerógrafos")
+
+        if not aceleromarcados:
+            mostrar_mensaje("Asistente de voz", "Debe seleccionar un acelerógrafo.", "advertencia")
+            return
+
+        boton_voz.setEnabled(False)
+
+        def _hablar():
+            try:
+                AsistenteVoz.analizarAcelerografos(
+                    AcelerografosView.idproyecto, aceleromarcados,
+                    AcelerografosView.fechainicial, AcelerografosView.fechafinal,
+                    boton_voz)
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                mostrar_mensaje("Asistente de voz", f"No se pudo analizar: {e}", "advertencia")
+            finally:
+                boton_voz.setEnabled(True)
+
+        # Pequeña espera para que el botón se vea deshabilitado antes de hablar
+        QTimer.singleShot(100, _hablar)
+    
     def checkProyectoActualAcelerografos(parent_item, column):
         AcelerografosView.ruta_evento = None
         AcelerografosView.fecha_evento = None
