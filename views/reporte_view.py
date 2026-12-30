@@ -1,4 +1,3 @@
-import fitz  # PyMuPDF
 import os
 import qtawesome as qta
 import shutil
@@ -7,9 +6,12 @@ import pythoncom
 from PySide6.QtCore import QSize
 from utils.generic.listaiconos import ListaIconos
 from PySide6.QtCore import QDate
-from PySide6.QtWidgets import (QPushButton, QFrame, QWidget, QScrollArea, QVBoxLayout, QLabel, QLineEdit, QMessageBox,
+from PySide6.QtWidgets import (QPushButton, QFrame, QWidget, QVBoxLayout, QLabel, QLineEdit, QMessageBox,
                         QRadioButton, QFileDialog, QTabWidget, QComboBox, QDialog, QHBoxLayout, QDateEdit, QTextEdit, QPlainTextEdit)
-from PySide6.QtGui import QPixmap, QImage
+from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtPdf import QPdfDocument
+from PySide6.QtPdfWidgets import QPdfView
 from views.historial_view import HistorialView
 from views import historial_reporte
 from PySide6.QtCore import Qt, QThread, Signal
@@ -28,83 +30,49 @@ from modules.reportes.generarAnexo2 import ReporteAnexo2
 class PDFViewerWidget(QWidget):
     def __init__(self, parent=None, ruta_pdf='CONTRATO.pdf'):
         super().__init__(parent)
-        self.pdf_document = None
         self.ruta_pdf = ruta_pdf
         self.zoom_factor = 1.0
-        self.current_page = 0
 
-        # Crear el área de scroll
-        self.scroll_area = QScrollArea(self)
-        self.scroll_area.setWidgetResizable(True)
+        # El documento se crea antes que el buffer para destruirse primero
+        self.documento = QPdfDocument(self)
+        self.buffer = QBuffer(self)
 
-        # Contenedor para varias páginas
-        self.page_container = QWidget()
-        self.page_layout = QVBoxLayout(self.page_container)
-        self.page_layout.setSpacing(20)
+        self.vista = QPdfView(self)
+        self.vista.setPageMode(QPdfView.PageMode.MultiPage)
+        self.vista.setZoomMode(QPdfView.ZoomMode.Custom)
+        self.vista.setPageSpacing(20)
+        self.vista.setDocument(self.documento)
 
-        # Añadir el contenedor al ScrollArea
-        self.scroll_area.setWidget(self.page_container)
-
-        # Layout del widget principal
         layout = QVBoxLayout(self)
-        layout.addWidget(self.scroll_area)
-        self.setLayout(layout)
+        layout.addWidget(self.vista)
 
-        # Mostrar las páginas iniciales
-        self.show_pages()
+        self.cargar_pdf()
 
-    def show_pages(self):
-        # Limpiar páginas anteriores
-        for i in reversed(range(self.page_layout.count())):
-            widget_to_remove = self.page_layout.itemAt(i).widget()
-            self.page_layout.removeWidget(widget_to_remove)
-            widget_to_remove.deleteLater()
+    def cargar_pdf(self):
+        # Se carga en memoria para NO bloquear el archivo en Windows,
+        # así Word puede sobrescribirlo al generar un nuevo reporte
+        with open(self.ruta_pdf, "rb") as archivo:
+            self.buffer.setData(archivo.read())
+        self.buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        self.documento.load(self.buffer)
 
-        # Abrir el documento PDF
-        self.pdf_document = fitz.open(self.ruta_pdf)
+        if self.documento.status() != QPdfDocument.Status.Ready:
+            mostrar_mensaje("Vista previa", "No se pudo abrir el PDF.", "advertencia")
+            return
+        self.aplicar_zoom()
 
-        for page_index in range(self.pdf_document.page_count):
-            page = self.pdf_document.load_page(page_index)
-            pix = page.get_pixmap(matrix=fitz.Matrix(self.zoom_factor, self.zoom_factor))
-
-            image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
-            pixmap = QPixmap.fromImage(image)
-
-            pdf_label = QLabel()
-            pdf_label.setPixmap(pixmap)
-            pdf_label.setAlignment(Qt.AlignCenter)
-            pdf_label.resize(pixmap.size())
-
-            self.page_layout.addWidget(pdf_label)
-
-        # Cerrar el documento PDF para liberar el archivo
-        self.pdf_document.close()
+    def aplicar_zoom(self):
+        # 72/DPI mantiene el mismo tamaño visual que tenías antes
+        self.vista.setZoomFactor(self.zoom_factor * 72 / self.vista.logicalDpiX())
 
     def zoom_in(self):
         self.zoom_factor += 0.1
-        self.show_pages()
+        self.aplicar_zoom()
 
     def zoom_out(self):
         self.zoom_factor = max(0.1, self.zoom_factor - 0.1)
-        self.show_pages()
-
-    def wheelEvent(self, event):
-        # validar existencia del documento
-        if not hasattr(self, 'pdf_document') or self.pdf_document is None or self.pdf_document.is_closed:
-            return
-        # Navegar entre páginas
-        if event.angleDelta().y() > 0:
-            if self.current_page > 0:
-                self.current_page -= 1
-        else:
-            if self.current_page < self.pdf_document.page_count - 1:
-                self.current_page += 1
-        # Ajustar scroll
-        self.scroll_area.verticalScrollBar().setValue(
-            self.scroll_area.verticalScrollBar().value() + (-event.angleDelta().y())
-        )
-        event.accept()
-    
+        self.aplicar_zoom()
+   
 class ReporteView:
     main = None
     idproyecto = None

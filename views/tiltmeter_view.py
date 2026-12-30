@@ -248,7 +248,7 @@ class TiltmeterView:
         TiltmeterView.main = main
         TiltmeterView.idproyecto = proyectoid
         TiltmeterView.nameproyecto = proyectoname
-        tree = main.findChild(QTreeWidget, "tree_actual_tiltmeter")
+        tree = main.findChild(QTreeWidget, "tree_actual_tiltmeters")
 
         if TiltmeterView.estadochecklist:
             tree.setHeaderLabels([proyectoname.upper()])
@@ -335,7 +335,7 @@ class TiltmeterView:
 
     @staticmethod
     def _tree():
-        return TiltmeterView.main.findChild(QTreeWidget, "tree_actual_tiltmeter")
+        return TiltmeterView.main.findChild(QTreeWidget, "tree_actual_tiltmeters")
 
     @staticmethod
     def _widget():
