@@ -124,21 +124,6 @@ class MainView:
                 raise RuntimeError("No se pudo cargar la ventana principal desde el archivo UI.")
             MainView.main_window.setWindowTitle(f"E-MONITORING {MainView.version} - {MainView.proyecto_name.upper()}")
 
-            ############################## ÁRBOL TILTMETER #############################
-            from PySide6.QtWidgets import QVBoxLayout
-            stacked = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
-            if stacked.findChild(QTreeWidget, "tree_actual_tiltmeter") is None:
-                pagina = stacked.findChild(QWidget, "page_checks_tiltmeter")
-                if pagina is None:
-                    pagina = QWidget()
-                    pagina.setObjectName("page_checks_tiltmeter")
-                    analisis = stacked.findChild(QWidget, "page_checks_analisis")
-                    stacked.insertWidget(stacked.indexOf(analisis), pagina)
-                layout = pagina.layout() or QVBoxLayout(pagina)
-                arbol = QTreeWidget()
-                arbol.setObjectName("tree_actual_tiltmeter")
-                layout.addWidget(arbol)
-
             ################################ TÍTULO DASHBOARD POR DEFECTO #################################
             label_dashboard = MainView.main_window.findChild(QLabel, "label_dashboard")
             if label_dashboard:
@@ -163,6 +148,7 @@ class MainView:
             }
             for key, boton in MainView.botones_menu.items():
                 cargarIcono(boton, ListaIconos.ICONOS[key])
+                boton.setIconSize(QSize(32, 32))
             
             def resaltar_boton_activo(boton_activo):
                 estilo_normal = "background-color: none;"
@@ -180,11 +166,6 @@ class MainView:
                 lista = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
                 if pagina_index in (3, 4):
                     lista.setCurrentIndex(2)
-                elif pagina_index == 10:
-                    pagina = lista.findChild(QTreeWidget, "tree_actual_tiltmeter")
-                    while pagina.parentWidget() != lista:
-                        pagina = pagina.parentWidget()
-                    lista.setCurrentWidget(pagina)
                 else:
                     lista.setCurrentIndex(pagina_index - 1)
 

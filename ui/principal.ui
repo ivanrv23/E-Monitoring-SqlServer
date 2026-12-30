@@ -451,6 +451,9 @@ QToolTip {
             <height>50</height>
            </size>
           </property>
+          <property name="toolTip">
+           <string>TILTMETERS</string>
+          </property>
           <property name="text">
            <string/>
           </property>
@@ -772,8 +775,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>952</width>
-                <height>595</height>
+                <width>964</width>
+                <height>614</height>
                </rect>
               </property>
              </widget>
@@ -1212,8 +1215,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>901</width>
-                <height>28</height>
+                <width>754</width>
+                <height>22</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_5">
@@ -1820,8 +1823,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>94</height>
+                <width>82</width>
+                <height>86</height>
                </rect>
               </property>
               <layout class="QVBoxLayout" name="verticalLayout_8">
@@ -1844,7 +1847,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                    <rect>
                     <x>0</x>
                     <y>0</y>
-                    <width>967</width>
+                    <width>866</width>
                     <height>28</height>
                    </rect>
                   </property>
@@ -2246,8 +2249,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>94</height>
+                <width>82</width>
+                <height>86</height>
                </rect>
               </property>
               <layout class="QVBoxLayout" name="verticalLayout_24">
@@ -2270,7 +2273,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                    <rect>
                     <x>0</x>
                     <y>0</y>
-                    <width>951</width>
+                    <width>852</width>
                     <height>28</height>
                    </rect>
                   </property>
@@ -2700,8 +2703,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>1013</width>
-                <height>28</height>
+                <width>852</width>
+                <height>22</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_24">
@@ -2937,8 +2940,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>463</width>
-                <height>538</height>
+                <width>455</width>
+                <height>532</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,1">
@@ -3094,8 +3097,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>781</width>
-                <height>28</height>
+                <width>682</width>
+                <height>22</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_8">
@@ -3315,8 +3318,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>28</height>
+                <width>82</width>
+                <height>16</height>
                </rect>
               </property>
              </widget>
@@ -3473,8 +3476,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>899</width>
-                <height>28</height>
+                <width>812</width>
+                <height>22</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_10">
@@ -3717,8 +3720,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>28</height>
+                <width>82</width>
+                <height>16</height>
                </rect>
               </property>
              </widget>
@@ -3875,8 +3878,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>570</width>
-                <height>28</height>
+                <width>478</width>
+                <height>22</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_14">
@@ -4045,8 +4048,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>28</height>
+                <width>82</width>
+                <height>16</height>
                </rect>
               </property>
              </widget>
@@ -4203,8 +4206,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>483</width>
-                <height>28</height>
+                <width>964</width>
+                <height>38</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_16">
@@ -4362,8 +4365,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>28</height>
+                <width>964</width>
+                <height>624</height>
                </rect>
               </property>
              </widget>
@@ -4371,204 +4374,322 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
            </item>
           </layout>
          </widget>
-         <widget class="QWidget" name="page">
-          <widget class="QScrollArea" name="scrollArea_68">
-           <property name="geometry">
-            <rect>
-             <x>10</x>
-             <y>10</y>
-             <width>954</width>
-             <height>40</height>
-            </rect>
-           </property>
-           <property name="maximumSize">
-            <size>
-             <width>16777215</width>
-             <height>40</height>
-            </size>
-           </property>
-           <property name="styleSheet">
-            <string notr="true"/>
-           </property>
-           <property name="widgetResizable">
-            <bool>true</bool>
-           </property>
-           <widget class="QWidget" name="scrollAreaWidgetContents_72">
-            <property name="geometry">
-             <rect>
-              <x>0</x>
-              <y>0</y>
-              <width>952</width>
-              <height>38</height>
-             </rect>
-            </property>
-            <layout class="QHBoxLayout" name="horizontalLayout_59">
-             <property name="leftMargin">
-              <number>6</number>
+         <widget class="QWidget" name="page_tiltmeters">
+          <property name="styleSheet">
+           <string notr="true">/* Estilos para QPushButton */
+QPushButton {
+    border-radius: 5px; /* Borde redondeado */
+    padding: 3px 1px; /* Espaciado más cómodo dentro del botón */
+    background-color: rgb(240, 240, 240); /* Fondo claro inicial */
+    border: 1px solid rgb(200, 200, 200); /* Borde gris claro */
+    color: rgb(4, 51, 100); /* Color de texto acorde al borde en hover */
+}
+
+QPushButton:hover {
+    background-color: rgb(230, 230, 230); /* Fondo ligeramente más claro en hover */
+    border: 1px solid rgb(4, 51, 100); /* Borde azul más elegante al hacer hover */
+}
+
+QPushButton:pressed {
+    background-color: rgb(200, 200, 200); /* Fondo gris más oscuro cuando se presiona */
+    border: 1px solid rgb(4, 51, 100); /* Mantener el borde azul al presionar */
+}
+/* Estilo para el QComboBox */
+QComboBox {
+    border-radius: 5px; /* Bordes redondeados igual que en los botones */
+    padding: 2px 5px; /* Reducir el espaciado para hacer el combo más delgado */
+    background-color: rgb(240, 240, 240); /* Fondo claro igual que en los botones */
+    border: 1px solid rgb(200, 200, 200); /* Borde gris claro como en los botones */
+}
+
+/* Estilo para el popup (el menú desplegable) */
+QComboBox QAbstractItemView {
+    background-color: rgb(240, 240, 240); /* Fondo claro */
+    border: 1px solid rgb(200, 200, 200); /* Borde gris claro */
+}
+
+/* Estilo al hacer hover (cuando el mouse está sobre el QComboBox) */
+QComboBox:hover {
+    background-color: rgb(230, 230, 230); /* Fondo ligeramente más claro en hover */
+    border: 1px solid rgb(4, 51, 100); /* Borde azul más elegante al hacer hover */
+}
+
+/* Estilo al presionar el QComboBox */
+QComboBox:pressed, QComboBox:on {
+    background-color: rgb(200, 200, 200); /* Fondo gris más oscuro al presionar */
+    border: 1px solid rgb(4, 51, 100); /* Mantener el borde azul al presionar */
+}
+
+/* Estilos para QSpinBox */
+QSpinBox {
+    padding: 2px 5px; /* Espaciado cómodo */
+    background-color: rgb(240, 240, 240); /* Fondo claro inicial */
+    border: 1px solid rgb(200, 200, 200); /* Borde gris claro */
+}
+
+QSpinBox:hover {
+    background-color: rgb(230, 230, 230); /* Fondo más claro al hacer hover */
+    border: 1px solid rgb(4, 51, 100); /* Borde azul elegante en hover */
+}
+
+QSpinBox:pressed {
+    background-color: rgb(200, 200, 200); /* Fondo gris oscuro al presionar */
+    border: 1px solid rgb(4, 51, 100); /* Mantener el borde azul al presionar */
+}
+
+/* Estilos para QDoubleSpinBox */
+QDoubleSpinBox {
+    padding: 2px 3px; /* Espaciado cómodo */
+    background-color: rgb(240, 240, 240); /* Fondo claro */
+    border: 1px solid rgb(200, 200, 200); /* Borde gris claro */
+}
+
+QDoubleSpinBox:hover {
+    background-color: rgb(230, 230, 230); /* Fondo más claro al hacer hover */
+    border: 1px solid rgb(4, 51, 100); /* Borde azul en hover */
+}
+
+QDoubleSpinBox:pressed {
+    background-color: rgb(200, 200, 200); /* Fondo gris oscuro al presionar */
+    border: 1px solid rgb(4, 51, 100); /* Mantener el borde azul al presionar */
+}
+
+/* Estilo para el scroll horizontal */
+QScrollBar:horizontal {
+    height: 4px; /* Grosor del scrollbar horizontal */
+    background: #f1f1f1; /* Color de fondo del scroll */
+    margin: 0px 0px 0px 0px;
+    border-radius: 4px; /* Esquinas curvas para el contenedor del scrollbar */
+    border: none;
+}
+
+QScrollBar::handle:horizontal {
+    background: #888; /* Color de la barra de desplazamiento */
+    min-width: 20px; /* Tamaño mínimo del handle del scroll */
+    border-radius: 2px; /* Esquinas curvas del handle */
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    border: none;
+    background: none;
+}
+
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
+}
+
+/* Estilo para el scroll vertical */
+QScrollBar:vertical {
+    width: 4px; /* Grosor del scrollbar vertical */
+    background: #f1f1f1; /* Color de fondo del scroll */
+    margin: 0px 0px 0px 0px;
+    border-radius: 4px; /* Esquinas curvas para el contenedor del scrollbar */
+    border: none;
+}
+
+QScrollBar::handle:vertical {
+    background: #888; /* Color de la barra de desplazamiento */
+    min-height: 20px; /* Tamaño mínimo del handle del scroll */
+    border-radius: 2px; /* Esquinas curvas del handle */
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    border: none;
+    background: none;
+}
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+}
+</string>
+          </property>
+          <layout class="QVBoxLayout" name="verticalLayout_10">
+           <item>
+            <widget class="QScrollArea" name="scrollArea_68">
+             <property name="maximumSize">
+              <size>
+               <width>16777215</width>
+               <height>40</height>
+              </size>
              </property>
-             <property name="topMargin">
-              <number>0</number>
+             <property name="styleSheet">
+              <string notr="true"/>
              </property>
-             <property name="rightMargin">
-              <number>6</number>
+             <property name="widgetResizable">
+              <bool>true</bool>
              </property>
-             <property name="bottomMargin">
-              <number>0</number>
+             <widget class="QWidget" name="scrollAreaWidgetContents_72">
+              <property name="geometry">
+               <rect>
+                <x>0</x>
+                <y>0</y>
+                <width>964</width>
+                <height>38</height>
+               </rect>
+              </property>
+              <layout class="QHBoxLayout" name="horizontalLayout_59">
+               <property name="leftMargin">
+                <number>6</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>6</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <item>
+                <widget class="QPushButton" name="btn_refrescar_vista_tiltmeter">
+                 <property name="toolTip">
+                  <string>Actualizar Vista</string>
+                 </property>
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="cb_tipo_graficas_tiltmeter">
+                 <property name="minimumSize">
+                  <size>
+                   <width>120</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                 <property name="toolTip">
+                  <string>Tipos de Gráfica</string>
+                 </property>
+                 <property name="styleSheet">
+                  <string notr="true"/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QComboBox" name="combo_medida_tiltmeter">
+                 <property name="minimumSize">
+                  <size>
+                   <width>100</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                 <property name="toolTip">
+                  <string>Unidades de Medida</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="horizontalSpacer_93">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QLabel" name="label_153">
+                 <property name="font">
+                  <font>
+                   <weight>75</weight>
+                   <bold>true</bold>
+                  </font>
+                 </property>
+                 <property name="text">
+                  <string>TILTMETERS</string>
+                 </property>
+                 <property name="alignment">
+                  <set>Qt::AlignCenter</set>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="horizontalSpacer_100">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>40</width>
+                   <height>20</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_umbral_tiltmeter">
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_ejes_tiltmeter">
+                 <property name="toolTip">
+                  <string>Configurar Ejes</string>
+                 </property>
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_reporte_grafica_tiltmeter">
+                 <property name="toolTip">
+                  <string>Imagen a Reporte Anexos</string>
+                 </property>
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_imagen_tiltmeter">
+                 <property name="toolTip">
+                  <string>Imagen a Reporte General</string>
+                 </property>
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btn_voz_tiltmeter">
+                 <property name="toolTip">
+                  <string>Asistente de Voz</string>
+                 </property>
+                 <property name="text">
+                  <string/>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </widget>
+           </item>
+           <item>
+            <widget class="QScrollArea" name="scrollArea_69">
+             <property name="widgetResizable">
+              <bool>true</bool>
              </property>
-             <item>
-              <widget class="QPushButton" name="btn_refrescar_vista_tiltmeter">
-               <property name="toolTip">
-                <string>Actualizar Vista</string>
-               </property>
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QComboBox" name="cb_tipo_graficas_tiltmeter">
-               <property name="minimumSize">
-                <size>
-                 <width>120</width>
-                 <height>0</height>
-                </size>
-               </property>
-               <property name="toolTip">
-                <string>Tipos de Gráfica</string>
-               </property>
-               <property name="styleSheet">
-                <string notr="true"/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QComboBox" name="combo_medida_tiltmeter">
-               <property name="minimumSize">
-                <size>
-                 <width>100</width>
-                 <height>0</height>
-                </size>
-               </property>
-               <property name="toolTip">
-                <string>Unidades de Medida</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <spacer name="horizontalSpacer_93">
-               <property name="orientation">
-                <enum>Qt::Horizontal</enum>
-               </property>
-               <property name="sizeHint" stdset="0">
-                <size>
-                 <width>40</width>
-                 <height>20</height>
-                </size>
-               </property>
-              </spacer>
-             </item>
-             <item>
-              <widget class="QLabel" name="label_153">
-               <property name="font">
-                <font>
-                 <weight>75</weight>
-                 <bold>true</bold>
-                </font>
-               </property>
-               <property name="text">
-                <string>TILTMETER</string>
-               </property>
-               <property name="alignment">
-                <set>Qt::AlignCenter</set>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <spacer name="horizontalSpacer_100">
-               <property name="orientation">
-                <enum>Qt::Horizontal</enum>
-               </property>
-               <property name="sizeHint" stdset="0">
-                <size>
-                 <width>40</width>
-                 <height>20</height>
-                </size>
-               </property>
-              </spacer>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btn_umbral_tiltmeter">
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btn_ejes_tiltmeter">
-               <property name="toolTip">
-                <string>Configurar Ejes</string>
-               </property>
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btn_reporte_grafica_tiltmeter">
-               <property name="toolTip">
-                <string>Imagen a Reporte Anexos</string>
-               </property>
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btn_imagen_tiltmeter">
-               <property name="toolTip">
-                <string>Imagen a Reporte General</string>
-               </property>
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="btn_voz_tiltmeter">
-               <property name="toolTip">
-                <string>Asistente de Voz</string>
-               </property>
-               <property name="text">
-                <string/>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </widget>
-          </widget>
-          <widget class="QScrollArea" name="scrollArea_69">
-           <property name="geometry">
-            <rect>
-             <x>10</x>
-             <y>60</y>
-             <width>954</width>
-             <height>615</height>
-            </rect>
-           </property>
-           <property name="widgetResizable">
-            <bool>true</bool>
-           </property>
-           <widget class="QWidget" name="widget_tiltmeter">
-            <property name="geometry">
-             <rect>
-              <x>0</x>
-              <y>0</y>
-              <width>952</width>
-              <height>613</height>
-             </rect>
-            </property>
-           </widget>
-          </widget>
+             <widget class="QWidget" name="widget_tiltmeter">
+              <property name="geometry">
+               <rect>
+                <x>0</x>
+                <y>0</y>
+                <width>964</width>
+                <height>624</height>
+               </rect>
+              </property>
+             </widget>
+            </widget>
+           </item>
+          </layout>
          </widget>
          <widget class="QWidget" name="page_analisis">
           <property name="styleSheet">
@@ -4719,8 +4840,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>399</width>
-                <height>28</height>
+                <width>964</width>
+                <height>32</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_19">
@@ -4866,8 +4987,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>88</height>
+                   <width>958</width>
+                   <height>74</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_63">
@@ -4899,8 +5020,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>348</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_22">
@@ -5041,8 +5162,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>88</height>
+                   <width>958</width>
+                   <height>74</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_78">
@@ -5074,8 +5195,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>569</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_31">
@@ -5229,8 +5350,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>107</height>
+                   <width>958</width>
+                   <height>88</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_41">
@@ -5262,8 +5383,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>781</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_18">
@@ -5501,8 +5622,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>107</height>
+                   <width>958</width>
+                   <height>88</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_61">
@@ -5534,8 +5655,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>677</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_25">
@@ -5742,8 +5863,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>88</height>
+                   <width>958</width>
+                   <height>74</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_67">
@@ -5775,8 +5896,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>432</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_30">
@@ -5924,8 +6045,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>435</width>
-                   <height>591</height>
+                   <width>958</width>
+                   <height>577</height>
                   </rect>
                  </property>
                  <layout class="QHBoxLayout" name="horizontalLayout_20">
@@ -5957,8 +6078,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>366</width>
-                          <height>28</height>
+                          <width>455</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_26">
@@ -6133,8 +6254,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>342</width>
-                          <height>28</height>
+                          <width>455</width>
+                          <height>38</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_27">
@@ -6291,8 +6412,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                   <rect>
                    <x>0</x>
                    <y>0</y>
-                   <width>98</width>
-                   <height>94</height>
+                   <width>958</width>
+                   <height>76</height>
                   </rect>
                  </property>
                  <layout class="QVBoxLayout" name="verticalLayout_72">
@@ -6324,8 +6445,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                          <rect>
                           <x>0</x>
                           <y>0</y>
-                          <width>757</width>
-                          <height>28</height>
+                          <width>930</width>
+                          <height>32</height>
                          </rect>
                         </property>
                         <layout class="QHBoxLayout" name="horizontalLayout_36">
@@ -6607,8 +6728,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>98</width>
-                <height>78</height>
+                <width>960</width>
+                <height>64</height>
                </rect>
               </property>
               <layout class="QVBoxLayout" name="verticalLayout_75">
@@ -6640,8 +6761,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                       <rect>
                        <x>0</x>
                        <y>0</y>
-                       <width>410</width>
-                       <height>28</height>
+                       <width>932</width>
+                       <height>32</height>
                       </rect>
                      </property>
                      <layout class="QHBoxLayout" name="horizontalLayout_37">
@@ -6920,8 +7041,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>599</width>
-                <height>28</height>
+                <width>964</width>
+                <height>38</height>
                </rect>
               </property>
               <layout class="QHBoxLayout" name="horizontalLayout_29">
@@ -7111,8 +7232,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                       <rect>
                        <x>0</x>
                        <y>0</y>
-                       <width>316</width>
-                       <height>494</height>
+                       <width>466</width>
+                       <height>587</height>
                       </rect>
                      </property>
                      <layout class="QVBoxLayout" name="verticalLayout_53">
@@ -7199,9 +7320,9 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                               <string>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8.25pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;1&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;2&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8pt; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:8.25pt;&quot;&gt;1&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:8.25pt;&quot;&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                              </property>
                             </widget>
                            </item>
@@ -7218,8 +7339,8 @@ p, li { white-space: pre-wrap; }
                               <string>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8.25pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:8pt;&quot;&gt;La Unidad Minera R gestionó la realización del informe mensual del componente ...&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8pt; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;La Unidad Minera R gestionó la realización del informe mensual del componente ...&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                              </property>
                             </widget>
                            </item>
@@ -7236,9 +7357,9 @@ p, li { white-space: pre-wrap; }
                               <string>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
 &lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8.25pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;1&lt;/p&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;2&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:'MS Shell Dlg 2'; font-size:8pt; font-weight:400; font-style:normal;&quot;&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:8.25pt;&quot;&gt;1&lt;/span&gt;&lt;/p&gt;
+&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-size:8.25pt;&quot;&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
                              </property>
                             </widget>
                            </item>
@@ -7466,8 +7587,8 @@ p, li { white-space: pre-wrap; }
                           <rect>
                            <x>0</x>
                            <y>0</y>
-                           <width>253</width>
-                           <height>1150</height>
+                           <width>212</width>
+                           <height>1065</height>
                           </rect>
                          </property>
                          <layout class="QVBoxLayout" name="verticalLayout_54">
@@ -7989,8 +8110,8 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                           <rect>
                            <x>0</x>
                            <y>0</y>
-                           <width>230</width>
-                           <height>413</height>
+                           <width>209</width>
+                           <height>393</height>
                           </rect>
                          </property>
                          <layout class="QVBoxLayout" name="verticalLayout_61">
@@ -8219,8 +8340,8 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                           <rect>
                            <x>0</x>
                            <y>0</y>
-                           <width>253</width>
-                           <height>1150</height>
+                           <width>212</width>
+                           <height>1065</height>
                           </rect>
                          </property>
                          <layout class="QVBoxLayout" name="verticalLayout_55">
@@ -8742,8 +8863,8 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                           <rect>
                            <x>0</x>
                            <y>0</y>
-                           <width>230</width>
-                           <height>278</height>
+                           <width>209</width>
+                           <height>264</height>
                           </rect>
                          </property>
                          <layout class="QVBoxLayout" name="verticalLayout_62">
@@ -8891,8 +9012,8 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                       <rect>
                        <x>0</x>
                        <y>0</y>
-                       <width>238</width>
-                       <height>682</height>
+                       <width>197</width>
+                       <height>626</height>
                       </rect>
                      </property>
                      <layout class="QVBoxLayout" name="verticalLayout_hist_scroll">
@@ -9263,8 +9384,8 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                      <rect>
                       <x>0</x>
                       <y>0</y>
-                      <width>182</width>
-                      <height>28</height>
+                      <width>470</width>
+                      <height>38</height>
                      </rect>
                     </property>
                     <layout class="QHBoxLayout" name="horizontalLayout_32">
@@ -9599,8 +9720,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>230</width>
-                  <height>657</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_20">
@@ -9631,8 +9752,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_21">
@@ -9663,8 +9784,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>69</width>
+                  <height>66</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_22">
@@ -9695,8 +9816,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>69</width>
+                  <height>66</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_23">
@@ -9727,8 +9848,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_27">
@@ -9759,8 +9880,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_28">
@@ -9791,8 +9912,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>69</width>
+                  <height>66</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_52">
@@ -9823,8 +9944,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_54">
@@ -9855,13 +9976,45 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>236</width>
+                  <height>666</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_56">
                  <item>
                   <widget class="QTreeWidget" name="tree_actual_tdr">
+                   <column>
+                    <property name="text">
+                     <string notr="true">SIN PROYECTO</string>
+                    </property>
+                   </column>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+           <widget class="QWidget" name="page_checks_tiltmeters">
+            <layout class="QVBoxLayout" name="verticalLayout_11">
+             <item>
+              <widget class="QScrollArea" name="scrollArea_checks_tiltmeters">
+               <property name="widgetResizable">
+                <bool>true</bool>
+               </property>
+               <widget class="QWidget" name="widget_checks_tiltmeters">
+                <property name="geometry">
+                 <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>236</width>
+                  <height>666</height>
+                 </rect>
+                </property>
+                <layout class="QVBoxLayout" name="verticalLayout_81">
+                 <item>
+                  <widget class="QTreeWidget" name="tree_actual_tiltmeters">
                    <column>
                     <property name="text">
                      <string notr="true">SIN PROYECTO</string>
@@ -9887,8 +10040,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>69</width>
+                  <height>66</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_70">
@@ -9919,8 +10072,8 @@ QLineEdit:disabled {
                  <rect>
                   <x>0</x>
                   <y>0</y>
-                  <width>98</width>
-                  <height>89</height>
+                  <width>69</width>
+                  <height>66</height>
                  </rect>
                 </property>
                 <layout class="QVBoxLayout" name="verticalLayout_29">
@@ -9977,7 +10130,7 @@ QToolButton:pressed {
      <x>0</x>
      <y>0</y>
      <width>1343</width>
-     <height>21</height>
+     <height>18</height>
     </rect>
    </property>
    <property name="nativeMenuBar">

@@ -222,7 +222,7 @@ ALTER TABLE configuraciongrafica ADD valor_lluvia INT DEFAULT 0;
 ALTER TABLE Software_EventosGrafica ADD activo TINYINT DEFAULT 0;
 
 
----------------------18/12/2026------------------------
+---------------------18/12/2026 <------------------------
 USE [dbemonitoring]
 GO
 

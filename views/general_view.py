@@ -1,10 +1,13 @@
-import fitz  # PyMuPDF
+import platform
+import sqlite3
+from PySide6 import __version__ as pyside_version
+from PySide6.QtCore import qVersion
 from PySide6.QtUiTools import QUiLoader
 from utils.common.rutasarchivos import resource_path
-from PySide6.QtGui import QImage, QPixmap, QPen
-from PySide6.QtWidgets import (QPushButton, QDialog, QVBoxLayout, QDialog, QVBoxLayout, QWidget,
-    QComboBox, QLabel, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem, QGraphicsRectItem, QLineEdit, QDoubleSpinBox)
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QPushButton, QDialog, QVBoxLayout, QWidget, QComboBox, QLabel, QLineEdit, QDoubleSpinBox)
+from PySide6.QtPdf import QPdfDocument
+from PySide6.QtPdfWidgets import QPdfView
 from datetime import datetime
 from controllers.CeldaController import CeldaController
 from controllers.ProyectoController import ProyectoController
@@ -25,59 +28,27 @@ class ViewGeneral:
         widgetPdf = dialog.findChild(QWidget, "widget_pdf_manual")
         botonaceptar = dialog.findChild(QPushButton, "btn_aceptar")
         botoncerrar = dialog.findChild(QPushButton, "btn_cerrar")
+
         def mostrarManualUsuarioPDF():
-            try:
-                ruta_imagen = resource_path("resources/assets/UserManual.pdf")
-                # Crear una instancia de MuPDF
-                doc = fitz.open(f'{ruta_imagen}')
-                # Verificar si ya existe un QGraphicsView en el widget_visor_pdf
-                visor_pdf = widgetPdf.findChild(QGraphicsView)
-                # Si no existe, crear uno nuevo
-                if not visor_pdf:
-                    visor_pdf = QGraphicsView(widgetPdf)
-                    visor_pdf.setGeometry(10, 10, 780, 580)
-                # Obtener o crear una escena para el visor
-                escena = visor_pdf.scene()
-                if not escena:
-                    escena = QGraphicsScene(visor_pdf)
-                # Limpiar la escena antes de agregar las nuevas páginas
-                escena.clear()
-                # Ajustar el espacio entre las páginas
-                espacio_entre_paginas = 10
-                # Iterar sobre las páginas y agregarlas al visor
-                for num_pagina in range(doc.page_count):
-                    page = doc[num_pagina]
-                    # Obtener una imagen de mayor calidad
-                    image = page.get_pixmap(matrix=fitz.Matrix(0.95, 0.95), alpha=False)
-                    # Convertir la imagen de PyMuPDF a QImage
-                    qimage = QImage(image.samples, image.width, image.height, image.stride, QImage.Format_RGB888)
-                    # Crear un elemento gráfico para mostrar la imagen en el visor
-                    pixmap_item = QGraphicsPixmapItem(QPixmap.fromImage(qimage))
-                    # Establecer la posición de cada página con espacio entre ellas
-                    espacio_vertical = num_pagina * (pixmap_item.pixmap().height() + espacio_entre_paginas)
-                    pixmap_item.setPos(0, espacio_vertical)
-                    # Añadir el elemento gráfico a la escena
-                    escena.addItem(pixmap_item)
-                    # Crear un rectángulo para agregar un borde alrededor de cada página
-                    rectangulo = QGraphicsRectItem(pixmap_item.pixmap().rect())
-                    rectangulo.setPos(0, espacio_vertical)
-                    rectangulo.setPen(QPen(Qt.gray, 1))  # Puedes ajustar el color y grosor del borde
-                    # Añadir el rectángulo a la escena
-                    escena.addItem(rectangulo)
-                # Establecer la escena en el visor
-                visor_pdf.setScene(escena)
-                # Establecer el área de desplazamiento como widget central
-                layout = QVBoxLayout(widgetPdf)
-                layout.addWidget(visor_pdf)
-            except Exception as e:
+            documento = QPdfDocument(dialog)
+            ruta = resource_path("resources/assets/UserManual.pdf")
+            if documento.load(ruta) != QPdfDocument.Error.None_:
                 print("Error al mostrar pdf manual usuario.")
+                return
+            visor = QPdfView(widgetPdf)
+            visor.setPageMode(QPdfView.PageMode.MultiPage)
+            visor.setZoomMode(QPdfView.ZoomMode.Custom)
+            visor.setZoomFactor(0.95 * 72 / visor.logicalDpiX())
+            visor.setPageSpacing(10)
+            visor.setDocument(documento)
+            layout_pdf = widgetPdf.layout() or QVBoxLayout(widgetPdf)
+            layout_pdf.addWidget(visor)
+
         # leer y mostrar pdf
-        mostrarManualUsuarioPDF()        
-        def cerrarManualUsuario():
-            dialog.close()
+        mostrarManualUsuarioPDF()
         # Inicializar botones
-        botonaceptar.clicked.connect(cerrarManualUsuario)
-        botoncerrar.clicked.connect(cerrarManualUsuario)
+        botonaceptar.clicked.connect(dialog.close)
+        botoncerrar.clicked.connect(dialog.close)
         # mostrar dialogo
         dialog.exec()
     
@@ -99,10 +70,18 @@ class ViewGeneral:
         pixmap = QPixmap(path_logo)
         lbllogo.setPixmap(pixmap)
         anio = datetime.now().year
-        contenido = f"""E-MONITORING {version} está soportado y desarrolado por EIGHA S.A.C. \nCopyright © {anio} E-Monitoring Software. Todos los derechos reservados.
-        \nVersión actual {version} \nEste programa usa Python versión 3.11, Qt Versión 3.5, Sql Lite Versión 3.1 y los \níconos desde https://fontawesome.com. 
-        \nDistribuido por EIGHA S.A.C. bajo autorización de Indecopi. Este software está \nprotegido por Copyright bajo leyes internacionales. 
-        \nLa reproducción no autorizada o distribución de este programa, \no alguna parte del mismo, puede incurrir en pena civil o criminal, aplicandose \nel máximo castigo impuesto por este tipo de delitos."""
+        contenido = (
+            f"E-MONITORING {version} está soportado y desarrollado por EIGHA S.A.C.\n"
+            f"Copyright © {anio} EIGHA S.A.C. Todos los derechos reservados.\n\n"
+            f"Componentes de terceros:\n"
+            f"Python {platform.python_version()}\n"
+            f"Qt {qVersion()} y PySide6 {pyside_version} (LGPLv3)\n"
+            f"Qt PDF (LGPLv3), que incluye PDFium\n"
+            f"SQLite {sqlite3.sqlite_version} (dominio público)\n"
+            f"Íconos de Font Awesome (CC BY 4.0), https://fontawesome.com\n\n"
+            f"Este software está protegido por las leyes de derechos de autor.\n"
+            f"Se prohíbe su reproducción o distribución no autorizada."
+        )
         lblcontenido.setText(contenido)
         def cerrarInformacion():
             dialog.close()
@@ -129,7 +108,7 @@ class ViewGeneral:
         pixmap = QPixmap(path_logo)
         lbllogo.setPixmap(pixmap)
         anio = datetime.now().year
-        lblcontenido.setText(f'E-MONITORING - Copyright © {anio}. \nVersión actual {version} \nPara acceder a los tutoriales detallados, guías paso a paso y \nrespuestas a preguntas frecuentes puedes ingresar a nuestros \ncanales oficiales. \nTutoriales: https://www.youtube.com \nSitio web: www.eigha.com/e-monitoring \nSoporte técnico por correo electrónico las 24 horas: \nE-mail: emonitoringsoporte@eigha.com')
+        lblcontenido.setText(f'E-MONITORING - Copyright © {anio}. \nVersión actual {version} \nPara acceder a los tutoriales detallados, guías paso a paso y \nrespuestas a preguntas frecuentes puedes ingresar a nuestros \ncanales oficiales. \nTutoriales: https://www.youtube.com \nSitio web: www.eigha.pe/e-monitoring \nSoporte técnico por correo electrónico las 24 horas: \nE-mail: emonitoring@eigha.pe')
         def cerrarInformacion():
             dialog.close()
         # Inicializar botones
