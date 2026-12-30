@@ -14,6 +14,7 @@ from modules.datos.subirTDR import SubirTDR
 from controllers.InterfazController import InterfazController
 from modules.datos.registroEquipos import RegistroEquipos
 from modules.datos.subirVoladuras import SubirVoladuras
+from controllers.TiltmeterController import TiltmeterController
 
 class EquiposDatos:
 
@@ -347,6 +348,15 @@ class EquiposDatos:
                     delete_voladura = menu.addAction("Eliminar Voladura")
                     edit_voladura.triggered.connect(lambda: SubirVoladuras.actualizarVoladura(idproyecto, idcomponente, idinstrumento, treeWidget, "Voladuras", "12", "voladura", reiniciarvistas))
                     delete_voladura.triggered.connect(lambda: SubirVoladuras.eliminar_voladura(idproyecto, idinstrumento, nombrevoladura, "Voladuras", "voladura", treeWidget, reiniciarvistas))
+                elif tipo == "tiltmeter":
+                    nombretilt = item.text(0)
+                    idinstrumento = item.text(2)
+                    idcomponente = item.parent().parent().text(2)
+                    idproyecto = item.parent().parent().text(3)
+                    edit_tilt = menu.addAction("Editar Tiltmeter")
+                    delete_tilt = menu.addAction("Eliminar Tiltmeter")
+                    edit_tilt.triggered.connect(lambda: RegistroEquipos.actualizarTiltmeter(idproyecto, idcomponente, idinstrumento, treeWidget, reiniciarvistas))
+                    delete_tilt.triggered.connect(lambda: RegistroEquipos.eliminar_tiltmeter(idproyecto, idinstrumento, nombretilt, treeWidget, reiniciarvistas))
             
             menu.exec(treeWidget.mapToGlobal(point))
     
@@ -554,6 +564,13 @@ class EquiposDatos:
                     voladuras = InterfazController.ctrlListarVoladurasComponente(idzona)
                     if voladuras:
                         TreeCheckbox.crearNuevoGrupoCheckboxesSimple(tree_widget, namezona, idzona, proyecto_id, "Voladuras", "12", voladuras, "voladura")
+                    # LISTAR TILTMETER
+                    tiltmeters = [(idinstru, None, None, nombre, idequipo)
+                                  for _, idcompo, idinstru, nombre, idequipo
+                                  in TiltmeterController.ctrlListarEquipos(proyecto_id)
+                                  if idcompo == idzona]
+                    if tiltmeters:
+                        TreeCheckbox.crearNuevoGrupoCheckboxesSimple(tree_widget, namezona, idzona, proyecto_id, "Tiltmeter", "13", tiltmeters, "tiltmeter")
 
     @staticmethod
     def filtrarArbolPorTexto(treeWidget, texto):

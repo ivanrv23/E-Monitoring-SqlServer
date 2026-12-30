@@ -1,8 +1,10 @@
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QDialog, QVBoxLayout, QPushButton, QLabel, QLineEdit, QComboBox, QHBoxLayout,
-                            QScrollArea, QWidget)
+import traceback
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QPushButton, QLabel, QLineEdit, QComboBox,
+                               QHBoxLayout, QScrollArea, QWidget, QMessageBox)
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtCore import Qt
 from utils.common.rutasarchivos import resource_path
+from utils.common.alertas import mostrar_mensaje
 from utils.generic.cargariconos import cargarIcono
 from utils.generic.listaiconos import ListaIconos
 from utils.common.metodosGenerales import MetodosGenerales
@@ -69,165 +71,154 @@ class Reporte:
             for componente in componentes:
                 id_componente,_,nombre_componente,_ = componente
                 cb_componentes_anexos.addItem(nombre_componente,id_componente)
-    
+
+    # ------------------------------------------------------------------
+    # LISTA DE IMÁGENES DEL REPORTE (Anexos y General)
+    # ------------------------------------------------------------------
+    def _blobDeFila(fila):
+        """Busca el blob de la imagen dentro de la fila sin depender del índice de columna."""
+        for valor in fila:
+            if isinstance(valor, (bytes, bytearray, memoryview)) and len(valor) > 100:
+                return bytes(valor)
+        return None
+
+    def _limpiarLayout(layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+            elif item.layout():
+                Reporte._limpiarLayout(item.layout())
+                item.layout().deleteLater()
+
+    def _crearFilaImagen(dialog, scroll_layout, fila_datos):
+        id_imagen = fila_datos[0]
+        fila_layout = QHBoxLayout()
+        label_imagen = QLabel(dialog)
+        label_imagen.setFixedSize(350, 200)
+        label_imagen.setAlignment(Qt.AlignCenter)
+        blob = Reporte._blobDeFila(fila_datos)
+        pixmap = MetodosGenerales.convertir_blob_a_pixmap(blob) if blob else None
+        if pixmap is not None and not pixmap.isNull():
+            label_imagen.setPixmap(pixmap.scaled(350, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            label_imagen.setText("No se pudo cargar la imagen")
+        btn_borrar = QPushButton("Borrar", dialog)
+        btn_borrar.setFixedSize(75, 50)
+        cargarIcono(btn_borrar, ListaIconos.ICONOS["basura"])
+        btn_borrar.clicked.connect(
+            lambda *args, i=id_imagen, f=fila_layout: Reporte.borrarImagenFila(i, f, scroll_layout, dialog))
+        fila_layout.addWidget(label_imagen)
+        fila_layout.addWidget(btn_borrar)
+        scroll_layout.addLayout(fila_layout)
+
+    def _armarDialogoImagenes(main, idproyecto, tiporeporte, por_componente):
+        dialog = QDialog(main)
+        dialog.setWindowTitle("Lista de Imágenes Reporte")
+        dialog.resize(560, 600)
+
+        combo = None
+        if por_componente:
+            combo = QComboBox(dialog)
+            componentes = ReporteController.ctrlObtenerComponentes(idproyecto)
+            if componentes:
+                for componente in componentes:
+                    id_componente, _, nombre_componente, _ = componente
+                    combo.addItem(nombre_componente, id_componente)
+
+        encabezado_layout = QHBoxLayout()
+        encabezado_imagen = QLabel("Imagen", dialog)
+        encabezado_imagen.setAlignment(Qt.AlignCenter)
+        encabezado_acciones = QLabel("Acciones", dialog)
+        encabezado_acciones.setAlignment(Qt.AlignCenter)
+        encabezado_layout.addWidget(encabezado_imagen)
+        encabezado_layout.addWidget(encabezado_acciones)
+
+        scroll_area = QScrollArea(dialog)
+        scroll_area.setWidgetResizable(True)
+        scroll_content = QWidget()
+        scroll_layout = QVBoxLayout(scroll_content)
+        scroll_area.setWidget(scroll_content)
+
+        def mostrar_texto(texto):
+            lbl = QLabel(texto, dialog)
+            lbl.setAlignment(Qt.AlignCenter)
+            lbl.setWordWrap(True)
+            scroll_layout.addWidget(lbl)
+
+        def actualizar():
+            Reporte._limpiarLayout(scroll_layout)
+            if combo is not None:
+                claves = [combo.currentData()]
+            else:
+                # Al guardar, las imágenes se registran por id_componente (no por proyecto):
+                # el General reúne las de todos los componentes del proyecto.
+                componentes = ReporteController.ctrlObtenerComponentes(idproyecto) or []
+                claves = [c[0] for c in componentes]
+            if not claves or claves[0] is None:
+                mostrar_texto("No hay componentes en el proyecto.")
+                return
+            try:
+                lista = []
+                for clave in claves:
+                    filas = ReporteController.ctrlListarImagenesReportes(clave, tiporeporte)
+                    print(f"[Reporte] listar componente={clave!r} tipo={tiporeporte!r} -> {len(filas) if filas else 0} filas")
+                    if filas:
+                        lista.extend(filas)
+                if lista:
+                    for fila in lista:
+                        print([v if not isinstance(v, (bytes, bytearray, memoryview)) else "<blob>" for v in fila])
+            except Exception as e:
+                traceback.print_exc()
+                mostrar_texto(f"Error al consultar las imágenes:\n{e}")
+                return
+            # Ocultar las del informe automático (su descripción empieza con "Período:")
+            lista = [fila for fila in lista
+                     if not any(isinstance(v, str) and v.startswith("Período:") for v in fila)]
+            if not lista:
+                mostrar_texto("No hay imágenes")
+                return
+            for fila in lista:
+                try:
+                    Reporte._crearFilaImagen(dialog, scroll_layout, fila)
+                except Exception:
+                    traceback.print_exc()
+            scroll_layout.addStretch()
+
+        if combo is not None:
+            combo.currentIndexChanged.connect(actualizar)
+
+        layout = QVBoxLayout()
+        if combo is not None:
+            layout.addWidget(combo)
+        layout.addLayout(encabezado_layout)
+        layout.addWidget(scroll_area)
+        dialog.setLayout(layout)
+        actualizar()
+        dialog.exec()
+
     def mostrarListaImagenesReporteAnexos(main, idproyecto, tiporeporte):
-        dialog = QDialog(main)
-        dialog.setWindowTitle("Lista de Imágenes Reporte")
-        dialog.resize(500, 260)
-        # Crear el combo box
-        combo = QComboBox(dialog)
-        componentes = ReporteController.ctrlObtenerComponentes(idproyecto)
-        if componentes:
-            for componente in componentes:
-                id_componente,_,nombre_componente,_ = componente
-                combo.addItem(nombre_componente, id_componente)
-        # Crear el encabezado
-        encabezado_layout = QHBoxLayout()
-        encabezado_imagen = QLabel("Imagen", dialog)
-        encabezado_imagen.setAlignment(Qt.AlignCenter)
-        encabezado_acciones = QLabel("Acciones", dialog)
-        encabezado_acciones.setAlignment(Qt.AlignCenter)
-        encabezado_layout.addWidget(encabezado_imagen)
-        encabezado_layout.addWidget(encabezado_acciones)
-        # Crear el área de scroll
-        scroll_area = QScrollArea(dialog)
-        scroll_area.setWidgetResizable(True)
-        scroll_content = QWidget()
-        scroll_layout = QVBoxLayout(scroll_content)
-        scroll_area.setWidget(scroll_content)
-        # Función para limpiar el layout del scroll
-        def limpiar_scroll_layout():
-            while scroll_layout.count():
-                item = scroll_layout.takeAt(0)
-                if item.widget():
-                    item.widget().deleteLater()
-                elif item.layout():
-                    while item.layout().count():
-                        sub_item = item.layout().takeAt(0)
-                        if sub_item.widget():
-                            sub_item.widget().deleteLater()
-                    item.layout().deleteLater()
-        # Función para actualizar la lista de imágenes
-        def actualizar_lista_imagenes():
-            # Limpiar el layout del scroll
-            limpiar_scroll_layout()
-            # Obtener la lista de imágenes desde la base de datos
-            lista_imagenes = ReporteController.ctrlListarImagenesReportes(combo.currentData(), tiporeporte)
-            # Llenar el área de scroll con las filas de imágenes y botones "Borrar"
-            if lista_imagenes:
-                for imagen in lista_imagenes:
-                    id_imagen = imagen[0]
-                    pixmap = MetodosGenerales.convertir_blob_a_pixmap(imagen[4])
-                    fila_layout = QHBoxLayout()
-                    # Crear el label con la imagen y establecer un tamaño fijo
-                    label_imagen = QLabel(dialog)
-                    label_imagen.setPixmap(pixmap.scaled(350, 200, Qt.KeepAspectRatio))
-                    label_imagen.setFixedSize(350, 200)
-                    label_imagen.setAlignment(Qt.AlignCenter)
-                    # Crear el botón "Borrar"
-                    btn_borrar = QPushButton("Borrar", dialog)
-                    btn_borrar.setFixedSize(75, 50)
-                    cargarIcono(btn_borrar, ListaIconos.ICONOS["basura"])
-                    btn_borrar.clicked.connect(lambda *args, id_imagen=id_imagen, fila_layout=fila_layout: Reporte.borrarImagenFila(id_imagen, fila_layout, scroll_layout))
-                    # Añadir el label y el botón a la fila
-                    fila_layout.addWidget(label_imagen)
-                    fila_layout.addWidget(btn_borrar)
-                    # Añadir la fila al layout del scroll
-                    scroll_layout.addLayout(fila_layout)
-            else:
-                # Si no hay imágenes, añadir un mensaje indicando que no hay datos disponibles
-                no_data_label = QLabel("No hay imágenes", dialog)
-                no_data_label.setAlignment(Qt.AlignCenter)
-                scroll_layout.addWidget(no_data_label)
-        # Conectar la señal currentIndexChanged del combo box a la función de actualización
-        combo.currentIndexChanged.connect(actualizar_lista_imagenes)
-        # Crear el layout principal
-        layout = QVBoxLayout()
-        layout.addWidget(combo)
-        layout.addLayout(encabezado_layout)
-        layout.addWidget(scroll_area)
-        dialog.setLayout(layout)
-        # Cargar la lista de imágenes inicialmente
-        actualizar_lista_imagenes()
-        # Mostrar el diálogo
-        dialog.exec()
-    
-    def borrarImagenFila(id_imagen, fila_layout, scroll_layout):
-        # Eliminar la fila del layout del scroll
-        for i in reversed(range(fila_layout.count())):
-            fila_layout.itemAt(i).widget().setParent(None)
-        scroll_layout.removeItem(fila_layout)
-        ReporteController.ctrlEliminarGraficaReporte(id_imagen)
-    
+        Reporte._armarDialogoImagenes(main, idproyecto, tiporeporte, por_componente=True)
+
     def mostrarListaImagenesReporteGeneral(main, idproyecto, tiporeporte):
-        dialog = QDialog(main)
-        dialog.setWindowTitle("Lista de Imágenes Reporte")
-        dialog.resize(500, 260)
-        # Crear el encabezado
-        encabezado_layout = QHBoxLayout()
-        encabezado_imagen = QLabel("Imagen", dialog)
-        encabezado_imagen.setAlignment(Qt.AlignCenter)
-        encabezado_acciones = QLabel("Acciones", dialog)
-        encabezado_acciones.setAlignment(Qt.AlignCenter)
-        encabezado_layout.addWidget(encabezado_imagen)
-        encabezado_layout.addWidget(encabezado_acciones)
-        # Crear el área de scroll
-        scroll_area = QScrollArea(dialog)
-        scroll_area.setWidgetResizable(True)
-        scroll_content = QWidget()
-        scroll_layout = QVBoxLayout(scroll_content)
-        scroll_area.setWidget(scroll_content)
-        # Función para limpiar el layout del scroll
-        def limpiar_scroll_layout():
-            while scroll_layout.count():
-                item = scroll_layout.takeAt(0)
-                if item.widget():
-                    item.widget().deleteLater()
-                elif item.layout():
-                    while item.layout().count():
-                        sub_item = item.layout().takeAt(0)
-                        if sub_item.widget():
-                            sub_item.widget().deleteLater()
-                    item.layout().deleteLater()
-        # Función para actualizar la lista de imágenes
-        def actualizar_imagenes():
-            # Limpiar el layout del scroll
-            limpiar_scroll_layout()
-            # Obtener la lista de imágenes desde la base de datos
-            lista_imagenes = ReporteController.ctrlListarImagenesReportes(idproyecto, tiporeporte)
-            # Llenar el área de scroll con las filas de imágenes y botones "Borrar"
-            if lista_imagenes:
-                for imagen in lista_imagenes:
-                    id_imagen = imagen[0]
-                    pixmap = MetodosGenerales.convertir_blob_a_pixmap(imagen[4])
-                    fila_layout = QHBoxLayout()
-                    # Crear el label con la imagen y establecer un tamaño fijo
-                    label_imagen = QLabel(dialog)
-                    label_imagen.setPixmap(pixmap.scaled(350, 200, Qt.KeepAspectRatio))
-                    label_imagen.setFixedSize(350, 200)
-                    label_imagen.setAlignment(Qt.AlignCenter)
-                    # Crear el botón "Borrar"
-                    btn_borrar = QPushButton("Borrar", dialog)
-                    btn_borrar.setFixedSize(75, 50)
-                    cargarIcono(btn_borrar, ListaIconos.ICONOS["basura"])
-                    btn_borrar.clicked.connect(lambda *args, id_imagen=id_imagen, fila_layout=fila_layout: Reporte.borrarImagenFila(id_imagen, fila_layout, scroll_layout))
-                    # Añadir el label y el botón a la fila
-                    fila_layout.addWidget(label_imagen)
-                    fila_layout.addWidget(btn_borrar)
-                    # Añadir la fila al layout del scroll
-                    scroll_layout.addLayout(fila_layout)
-            else:
-                # Si no hay imágenes, añadir un mensaje indicando que no hay datos disponibles
-                no_data_label = QLabel("No hay imágenes", dialog)
-                no_data_label.setAlignment(Qt.AlignCenter)
-                scroll_layout.addWidget(no_data_label)
-        # Crear el layout principal
-        layout = QVBoxLayout()
-        layout.addLayout(encabezado_layout)
-        layout.addWidget(scroll_area)
-        dialog.setLayout(layout)
-        # Cargar la lista de imágenes inicialmente
-        actualizar_imagenes()
-        # Mostrar el diálogo
-        dialog.exec()
-    
+        Reporte._armarDialogoImagenes(main, idproyecto, tiporeporte, por_componente=False)
+
+    def borrarImagenFila(id_imagen, fila_layout, scroll_layout, dialog=None):
+        respuesta = QMessageBox.question(
+            dialog, "Borrar imagen", "¿Desea borrar esta imagen del reporte?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if respuesta != QMessageBox.Yes:
+            return
+        try:
+            eliminado = ReporteController.ctrlEliminarGraficaReporte(id_imagen)
+        except Exception as e:
+            traceback.print_exc()
+            mostrar_mensaje("Error", f"No se pudo borrar la imagen: {e}", "error")
+            return
+        if eliminado is False:
+            mostrar_mensaje("Error", "No se pudo borrar la imagen.", "error")
+            return
+        # Quitar la fila de la pantalla solo si se borró
+        Reporte._limpiarLayout(fila_layout)
+        scroll_layout.removeItem(fila_layout)
+        fila_layout.deleteLater()

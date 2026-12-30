@@ -19,6 +19,8 @@ from controllers.TDRController import TDRController
 from controllers.TerrenoController import TerrenoController
 from services.security.session import Session
 from controllers.VoladuraController import VoladuraController
+from controllers.TiltmeterController import TiltmeterController
+from modules.datos.subirTiltmeter import SubirTiltmeter
 
 class DatosView:
     main = None
@@ -227,6 +229,8 @@ class DatosView:
         # Voladuras
         btnVoladuras = QPushButton()
         btnVoladuras.setText("Voladuras")
+        # Tiltmeter
+        btnTiltmeter = QPushButton("Tiltmeter")
         # Añadir los campos al layout
         tituloLabel.setAlignment(Qt.AlignCenter)
         layout.addRow(tituloLabel)
@@ -234,7 +238,7 @@ class DatosView:
         layout.addRow(btnCeldas, btnPiezomanual)
         layout.addRow(btnPluviometro, btnCotas)
         layout.addRow(btnSondajes, btnAcelerografo)
-        layout.addRow(btnVoladuras)
+        layout.addRow(btnVoladuras, btnTiltmeter)
         # Conectar los botones a las funciones correspondientes
         btnPrismas.clicked.connect(lambda: ExportarData.descargarFormatoExcel("prisma"))
         btnPiezocuerda.clicked.connect(lambda: ExportarData.descargarFormatoExcel("cuerda"))
@@ -245,6 +249,7 @@ class DatosView:
         btnSondajes.clicked.connect(lambda: ExportarData.descargarFormatoExcel("sondaje"))
         btnAcelerografo.clicked.connect(lambda: ExportarData.descargarFormatoExcel("acelero"))
         btnVoladuras.clicked.connect(lambda: ExportarData.descargarFormatoExcel("voladura"))
+        btnTiltmeter.clicked.connect(lambda: SubirTiltmeter.descargarFormato())
         # Mostrar el diálogo
         dialog.setLayout(layout)
         dialog.exec()
@@ -415,6 +420,11 @@ class DatosView:
                 observa = table.model().data(table.model().index(row, 5), Qt.DisplayRole)
                 iddetalle = table.model().data(table.model().index(row, 7), Qt.DisplayRole)
                 DatosView.generarMenuTablaVoladuras(position, table, nombre, fecha, ubicacion, cota, observa, iddetalle)
+            elif tipo == 'TILTMETER':
+                nombre = table.model().data(table.model().index(row, 1), Qt.DisplayRole)
+                fecha = table.model().data(table.model().index(row, 2), Qt.DisplayRole)
+                iddetalle = table.model().data(table.model().index(row, 7), Qt.DisplayRole)
+                DatosView.generarMenuTablaTiltmeter(position, table, nombre, fecha, iddetalle)
         
     # MENU TABLA PRISMAS    
     def generarMenuTablaPrismas(position, table, nombre, fecha, este, norte, nivel, distancia, iddetalle, tablasql):
@@ -2116,6 +2126,96 @@ class DatosView:
                 else:
                     mostrar_mensaje("Eliminar Lecturas", "No se pudo eliminar las lecturas.", "advertencia")
 
+    # MENU TABLA TILTMETER
+    def generarMenuTablaTiltmeter(position, table, nombre, fecha, iddetalle):
+        ids = [table.model().data(table.model().index(i.row(), 7), Qt.DisplayRole)
+               for i in table.selectionModel().selectedRows()]
+        menu = QMenu()
+        editar = menu.addAction("Editar Lectura")
+        omitir = menu.addAction("Omitir/incluir Lectura")
+        eliminar = menu.addAction("Eliminar Lectura")
+        omitir_bloque = menu.addAction("Omitir/incluir en Bloque") if ids else None
+        eliminar_bloque = menu.addAction("Eliminar en Bloque") if ids else None
+        elegido = menu.exec(table.viewport().mapToGlobal(position))
+        if elegido is None:
+            return
+        if elegido == editar:
+            DatosView.editarDatosLecturaTiltmeter(iddetalle, nombre)
+            return
+
+        borrar = elegido in (eliminar, eliminar_bloque)
+        accion = "eliminar" if borrar else "omitir/incluir"
+        if elegido in (omitir_bloque, eliminar_bloque):
+            lista, detalle = ids, f"{len(ids)} lecturas"
+        else:
+            lista, detalle = [iddetalle], f"la lectura de '{nombre}' con fecha '{fecha}'"
+        if not DatosView._confirmar("Lectura Tiltmeter", f"¿Desea {accion} {detalle}?"):
+            return
+        funcion = (TiltmeterController.ctrlEliminarLecturas if borrar
+                   else TiltmeterController.ctrlCambiarEstado)
+        if funcion(DatosView.idproyecto, lista):
+            DatosView.obtenerEquiposMarcados(True)
+        else:
+            mostrar_mensaje("Tiltmeter", f"No se pudo {accion}.", "advertencia")
+
+    def editarDatosLecturaTiltmeter(iddetalle, nombre):
+        lectura = TiltmeterController.ctrlObtenerLectura(DatosView.idproyecto, iddetalle)
+        if not lectura:
+            mostrar_mensaje("Tiltmeter", "No se pudo cargar la lectura.", "advertencia")
+            return
+        fecha, x, y, temp, estado = lectura
+        dialog = QDialog()
+        dialog.setWindowTitle("Editar Lectura Tiltmeter")
+        layout = QFormLayout(dialog)
+        nombre_input = QLineEdit(nombre)
+        nombre_input.setReadOnly(True)
+        fecha_input = QLineEdit(str(fecha)[:19])
+        x_input = QLineEdit(str(x))
+        y_input = QLineEdit(str(y))
+        temp_input = QLineEdit("" if temp is None else str(temp))
+        estado_combo = QComboBox()
+        estado_combo.addItem("Activo", 1)
+        estado_combo.addItem("Omitido", 0)
+        estado_combo.setCurrentIndex(estado_combo.findData(estado))
+        label_mensaje = QLabel("")
+        label_mensaje.setStyleSheet("QLabel { color: red; }")
+
+        layout.addRow("Nombre:", nombre_input)
+        layout.addRow("Fecha:", fecha_input)
+        layout.addRow("Inclinación X (°):", x_input)
+        layout.addRow("Inclinación Y (°):", y_input)
+        layout.addRow("Temperatura (°C):", temp_input)
+        layout.addRow("Estado:", estado_combo)
+        layout.addRow(label_mensaje)
+        button_box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        button_box.button(QDialogButtonBox.Save).setText("Guardar")
+        button_box.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        layout.addRow(button_box)
+
+        def numero(campo):
+            return float(campo.text().strip().replace(",", "."))
+
+        def actualizarDatos():
+            if not MetodosGenerales.validarFormatoFechaDatabase(fecha_input.text()):
+                label_mensaje.setText("El formato de fecha no es válido.")
+                return
+            try:
+                data = [fecha_input.text(), numero(x_input), numero(y_input),
+                        numero(temp_input) if temp_input.text().strip() else None,
+                        estado_combo.currentData(), iddetalle]
+            except ValueError:
+                label_mensaje.setText("Revise los valores numéricos.")
+                return
+            if TiltmeterController.ctrlActualizarLectura(DatosView.idproyecto, data):
+                dialog.accept()
+                DatosView.obtenerEquiposMarcados(True)
+            else:
+                label_mensaje.setText("Error al actualizar los datos.")
+
+        button_box.accepted.connect(actualizarDatos)
+        button_box.rejected.connect(dialog.reject)
+        dialog.exec()
+
 class ProcesarDatosThread(QThread):
     task_finishProcesardatos = Signal(object)
 
@@ -2125,11 +2225,13 @@ class ProcesarDatosThread(QThread):
         self.idzona = idzona
         self.tipo = tipo
         self.equipos = equipos
-
+        
     def run(self):
+        print("1. consultando", self.tipo, self.equipos, flush=True)
         try:
             resultado = VistaDatos.obtenerDatosTablaEquipo(self.idproyecto, self.idzona, self.tipo, self.equipos)
         except Exception as e:
             print(f"Error al obtener datos de equipos: {e}")
             resultado = None
+        print("2. resultado", resultado, flush=True)
         self.task_finishProcesardatos.emit(resultado)

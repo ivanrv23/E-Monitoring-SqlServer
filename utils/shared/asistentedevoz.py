@@ -12,6 +12,7 @@ from controllers.AnalisisController import AnalisisController
 from controllers.AcelerografoController import AcelerografoController
 from controllers.TDRController import TDRController
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
+from controllers.TiltmeterController import TiltmeterController
 
 class AsistenteVoz:
     motor_tts = pyttsx3.init()
@@ -632,4 +633,56 @@ class AsistenteVoz:
         else:         
             texto = "No hay data para analizar."
         return texto
-    
+
+    # ANALISIS ASISTENTE DE VOZ TILTMETER
+    @staticmethod
+    def analizarTiltmeter(idproyecto, marcados, tipografico, botonvoz):
+        try:
+            texto = AsistenteVoz.obtenerAnalisisTiltmeter(idproyecto, marcados, tipografico)
+            AsistenteVoz.motor_tts.stop()
+            AsistenteVoz.motor_tts.setProperty("rate", 150)
+            AsistenteVoz.motor_tts.say(texto)
+            AsistenteVoz.motor_tts.runAndWait()
+        finally:
+            botonvoz.setEnabled(True)
+
+    @staticmethod
+    def obtenerAnalisisTiltmeter(idproyecto, marcados, tipografico):
+        series = TiltmeterController.ctrlObtenerSeries(idproyecto, marcados, "grados")
+        if not series:
+            return "No hay data para analizar."
+
+        # (valor, nombre del equipo, fecha, eje)
+        datos = []
+        for serie in series:
+            if tipografico == "temperatura":
+                for fecha, valor in zip(serie["fechas"], serie["T"]):
+                    if valor is not None:
+                        datos.append((valor, serie["nombre"], fecha, ""))
+            else:
+                for eje, clave in (("X", "A"), ("Y", "B")):
+                    lecturas = [(f, v) for f, v in zip(serie["fechas"], serie[clave])
+                                if v is not None]
+                    for fecha, valor in lecturas:
+                        datos.append((valor - lecturas[0][1], serie["nombre"], fecha, eje))
+        if not datos:
+            return "No hay data para analizar."
+
+        def formato(fecha):
+            return f"{fecha:%d/%m/%Y}" if hasattr(fecha, "strftime") else str(fecha)
+
+        cantidad = len(series)
+        equipos = "un tiltmeter" if cantidad == 1 else f"{cantidad} tiltmeters"
+
+        if tipografico == "temperatura":
+            mayor = max(datos, key=lambda x: x[0])
+            menor = min(datos, key=lambda x: x[0])
+            return (f"Se está analizando la temperatura de {equipos}. "
+                    f"La mayor es de {mayor[0]:.1f} grados centígrados, en el equipo {mayor[1]}, "
+                    f"el {formato(mayor[2])}. La menor es de {menor[0]:.1f} grados centígrados, "
+                    f"en el equipo {menor[1]}, el {formato(menor[2])}.")
+
+        mayor = max(datos, key=lambda x: abs(x[0]))
+        return (f"Se está analizando la variación angular de {equipos}. "
+                f"La mayor variación respecto a la primera lectura es de {mayor[0]:.3f} grados, "
+                f"en el eje {mayor[3]} del equipo {mayor[1]}, el {formato(mayor[2])}.")

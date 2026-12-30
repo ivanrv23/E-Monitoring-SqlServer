@@ -220,3 +220,23 @@ ALTER TABLE [dbo].[voladura_detalle1006] ALTER COLUMN [cota_detalle] DECIMAL(10,
 ALTER TABLE acelerografos ADD tipo_acelerografo VARCHAR(20) NOT NULL DEFAULT 'MAGNITUD';
 ALTER TABLE configuraciongrafica ADD valor_lluvia INT DEFAULT 0;
 ALTER TABLE Software_EventosGrafica ADD activo TINYINT DEFAULT 0;
+
+
+---------------------18/12/2026------------------------
+USE [dbemonitoring]
+GO
+
+CREATE TABLE [dbo].[reporte_historial](
+	[id_reporte] [int] IDENTITY(1,1) NOT NULL,
+	[id_proyecto] [int] NOT NULL,
+	[encabezado_reporte] [nvarchar](max) NULL,
+	[pie_reporte] [nvarchar](max) NULL,
+	[titulo_reporte] [nvarchar](max) NULL,
+	[asunto_reporte] [nvarchar](max) NULL,
+	[descripcion_reporte] [nvarchar](max) NULL,
+	[logo_reporte] [varbinary](max) NULL,
+	[equipos_reporte] [nvarchar](max) NULL,
+ CONSTRAINT [PK_reporte_historial] PRIMARY KEY CLUSTERED ([id_reporte] ASC),
+ CONSTRAINT [UQ_reporte_historial_proyecto] UNIQUE ([id_proyecto])
+) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO

@@ -1,5 +1,5 @@
 from services.security.apis.conexiones.connection import Connection
-from datetime import datetime
+from datetime import datetime, timedelta
 
 class CeldaModel:
     
@@ -698,7 +698,38 @@ class CeldaModel:
         finally:
             if conn:
                 conn.close()
-    
+
+    @staticmethod
+    def mdlObtenerLecturasMapaCalor(tabla, ids, fechafin=None):
+        marcas = ', '.join('?' for _ in ids)
+        base = f"""FROM {tabla} cd
+            INNER JOIN celdas c ON c.id_celda = cd.id_celda
+            INNER JOIN instrumentacion t ON t.id_equipo = c.id_celda AND t.tipo_equipo = 'CELDA'
+            WHERE t.id_instrumentacion IN ({marcas})
+            AND cd.estado_detalle = 1 AND cd.medida_calculada IS NOT NULL"""
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            if fechafin is None:  # sin filtro: hasta la última lectura
+                cur.execute(f"SELECT MAX(cd.fecha_detalle) {base}", ids)
+                ultima = cur.fetchone()[0]
+                if not ultima:
+                    return [], None
+                fechafin = ultima.date()
+            # todas las lecturas desde la primera (fecha base) hasta fechafin
+            hasta = datetime(fechafin.year, fechafin.month, fechafin.day) + timedelta(days=1)
+            cur.execute(f"""SELECT t.id_instrumentacion, c.nombre_celda, cd.fecha_detalle, cd.medida_calculada {base}
+                AND cd.fecha_detalle < ?
+                ORDER BY cd.fecha_detalle;""", ids + [hasta])
+            return [tuple(r) for r in cur.fetchall()], fechafin
+        except Exception as e:
+            print("Error al obtener lecturas mapa de calor: " + str(e))
+            return [], None
+        finally:
+            if conn:
+                conn.close()
+                
     @staticmethod
     def mdlActualizarLecturaCelda(tabla, data, idproyecto, username, nombres):
         conexion = None

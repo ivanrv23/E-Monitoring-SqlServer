@@ -20,6 +20,8 @@ from utils.shared.graficarUmbrales import GraficarUmbrales
 from controllers.InterfazController import InterfazController
 from controllers.InstrumentacionController import InstrumentacionController
 from utils.generic.graficarumbralespersonalizados import graficarUmbralesPersonalizado
+from modules.inclinometros.mapacalor_inclinometros import graficar_mapa_inclinometro
+from modules.inclinometros.velocidadsegmento_inclinometros import graficar_velocidad_segmento
 
 class InclinometrosView:
     main = None
@@ -90,6 +92,8 @@ class InclinometrosView:
                 'PAAB': 'Posición Absoluta AB',
                 'PANE': 'Posición Absoluta NE',
                 'CSAB': 'Checksum AB',
+                'MCAL': 'Mapa de Calor',
+                'VSEG': 'Velocidad por Segmento',
             }
             # Localizamos el QComboBox en la interfaz
             combo_tipo_grafico = main.findChild(QComboBox, "combo_tipografico_inclinometros")
@@ -116,8 +120,8 @@ class InclinometrosView:
     
     def graficarUmbralesInclinometros():
         combo_tipo_grafico = InclinometrosView.main.findChild(QComboBox, "combo_tipografico_inclinometros")
-        if combo_tipo_grafico.currentData() == 'AI3D':
-            return  # el 3D no soporta umbrales
+        if combo_tipo_grafico.currentData() in ('AI3D', 'MCAL', 'VSEG'):
+            return
 
         widget_grafico = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoizquierda")
         widget_grafico2 = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoderecha")
@@ -160,8 +164,8 @@ class InclinometrosView:
 
     def graficarEstratosInclinometros():
         combo_tipo_grafico = InclinometrosView.main.findChild(QComboBox, "combo_tipografico_inclinometros")
-        if combo_tipo_grafico.currentData() == 'AI3D':
-            return  # si el 3D tampoco soporta estratos
+        if combo_tipo_grafico.currentData() in ('AI3D', 'MCAL', 'VSEG'):
+            return
 
         widget_grafico = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoizquierda")
         widget_grafico2 = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoderecha")
@@ -186,8 +190,8 @@ class InclinometrosView:
 
     def _dibujarUmbralesInclinometros(widgets=None, forzar_seleccion=False):
         combo_tipo_grafico = InclinometrosView.main.findChild(QComboBox, "combo_tipografico_inclinometros")
-        if combo_tipo_grafico.currentData() == 'AI3D':
-            return  # el 3D no soporta umbrales
+        if combo_tipo_grafico.currentData() in ('AI3D', 'MCAL', 'VSEG'):
+            return
 
         if widgets is None:
             widget_grafico = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoizquierda")
@@ -230,7 +234,7 @@ class InclinometrosView:
     @staticmethod
     def _dibujarUmbralesGenerales(inclinometromarcados=None):
         combo_tipo_grafico = InclinometrosView.main.findChild(QComboBox, "combo_tipografico_inclinometros")
-        if combo_tipo_grafico.currentData() == 'AI3D':
+        if combo_tipo_grafico.currentData() in ('AI3D', 'MCAL', 'VSEG'):
             return
 
         widget_grafico = InclinometrosView.main.findChild(QWidget, "widget_grafica_inclinoizquierda")
@@ -310,6 +314,12 @@ class InclinometrosView:
                     opcion2 = 'Checksum B'
                     tipografico1 = "CSA"
                     tipografico2 = "CSB"
+                elif tipo_grafico == 'MCAL':
+                    opcion1, opcion2 = 'Mapa de Calor A', 'Mapa de Calor B'
+                    tipografico1, tipografico2 = "MCA", "MCB"
+                elif tipo_grafico == 'VSEG':
+                    opcion1, opcion2 = 'Velocidad por Segmento A', 'Velocidad por Segmento B'
+                    tipografico1, tipografico2 = "VSA", "VSB"
                 # Crear el diálogo de selección
                 dialog = QDialog(InclinometrosView.main)
                 dialog.setWindowTitle("Seleccionar Gráfica")
@@ -490,6 +500,34 @@ class InclinometrosView:
                 plot_3d_in_widget(InclinometrosView.idproyecto, datosincr, titulo, nombreejex, nombreejey, widget_inclinoderecha, spin_rotacion, unidadmedida, grafico, totallecturas)
             else:
                 InclinometrosView.limpiarGraficaInclinometros()
+        elif grafico == 'MCAL':
+            componente, lista = inclinometromarcados[0]
+            filas = InclinometroController.ctrlListarFechasInclinometro(
+                componente[1], lista[0][1], InclinometrosView.idproyecto) or []
+            fecha_base = next((f[0] for f in filas if f[2] == 1), None)
+            # 1000 = milímetros
+            datos = InclinometroController.ctrlObtenerDAAB(InclinometrosView.idproyecto, inclinometromarcados, 1000, azimuth, anguzz, rint)
+            if datos and fecha_base:
+                graficar_mapa_inclinometro(widget_inclinoizquierda, widget_inclinoderecha, datos, fecha_base,
+                    f"Velocidad A - {nombreinclinometro}",
+                    f"Velocidad B - {nombreinclinometro}")
+            else:
+                InclinometrosView.limpiarGraficaInclinometros()
+                mostrar_mensaje("Sin Datos", "No hay datos o no tiene fecha base.", "advertencia")
+        elif grafico == 'VSEG':
+            componente, lista = inclinometromarcados[0]
+            idinstru = lista[0][1]
+            info = InclinometroController.ctrlObtenerInfoInclinometro(idinstru)
+            elevacion = float(info[7] or 0) if info else 0
+            filas = InclinometroController.ctrlListarFechasInclinometro(
+                componente[1], idinstru, InclinometrosView.idproyecto) or []
+            fecha_base = next((f[0] for f in filas if f[2] == 1), None)
+            datos = InclinometroController.ctrlObtenerDAAB(InclinometrosView.idproyecto, inclinometromarcados, 1000, azimuth, anguzz, rint)
+            if not datos or not fecha_base or not graficar_velocidad_segmento(
+                    widget_inclinoizquierda, widget_inclinoderecha, datos,
+                    fecha_base, nombreinclinometro, elevacion):
+                InclinometrosView.limpiarGraficaInclinometros()
+                mostrar_mensaje("Sin Datos", "Se necesita la base y al menos 1 lectura posterior.", "advertencia")
         else:
             if grafico == 'DIAB':
                 titulo1 = f'Desplazamiento Incremental A - {nombreinclinometro}'

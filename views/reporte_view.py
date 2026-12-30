@@ -1,12 +1,17 @@
 import fitz  # PyMuPDF
 import os
+import qtawesome as qta
 import shutil
 import win32com.client
 import pythoncom
+from PySide6.QtCore import QSize
+from utils.generic.listaiconos import ListaIconos
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (QPushButton, QFrame, QWidget, QScrollArea, QVBoxLayout, QLabel, QLineEdit, QMessageBox,
                         QRadioButton, QFileDialog, QTabWidget, QComboBox, QDialog, QHBoxLayout, QDateEdit, QTextEdit, QPlainTextEdit)
 from PySide6.QtGui import QPixmap, QImage
+from views.historial_view import HistorialView
+from views import historial_reporte
 from PySide6.QtCore import Qt, QThread, Signal
 from utils.common.rutasarchivos import resource_path
 from utils.generic.cargariconos import cargarIcono
@@ -127,7 +132,7 @@ class ReporteView:
             btn_ocular_mostrar_reporte = main.findChild(QPushButton, "btn_ocultar_vista_previa_reporte")
             btn_ocular_mostrar_reporte.clicked.connect(lambda: ReporteView.mostrar_ocultar_vista_previa(main))
             btn_generar_reporte = main.findChild(QPushButton, "btn_generar_reporte")
-            btn_generar_reporte.clicked.connect(lambda: ReporteView.crearReporteGeneral(main))
+            btn_generar_reporte.clicked.connect(lambda: ReporteView.mostrarReporteConPendientes(main))
             btn_imagen_reporte_general = main.findChild(QPushButton, "btn_imagen_reportegeneral")
             btn_imagen_reporte_general.clicked.connect(lambda: ReporteView.cargarImagenComponente("General"))
             btn_imagen_general_anexo1 = main.findChild(QPushButton, "btn_cargar_imagen_componente_A1")
@@ -147,10 +152,56 @@ class ReporteView:
             # ═══ NUEVO: Botón de Informe Automático ═══
             btn_reporte_automatico = main.findChild(QPushButton, "btn_reporte_automatico")
             if btn_reporte_automatico:
+                btn_reporte_automatico.setIcon(qta.icon("fa6s.file-arrow-down"))
                 btn_reporte_automatico.clicked.connect(ReporteView.generarInformeAutomatico)
             # ═══════════════════════════════════════════
+            ReporteView.historial = HistorialView(main)
             ReporteView.estadoPagina = False
-    
+
+        if ReporteView.historial.idproyecto != proyectoid:
+            historial_reporte.cargar(ReporteView.historial, proyectoid, nombreproyecto=proyectoname)
+
+    @staticmethod
+    def configurarBotonLogo(main):
+        pagina = main.findChild(QTabWidget, "tabWidget_reporte").widget(3)
+        boton = next((b for b in pagina.findChildren(QPushButton)
+                      if "Aplicar" not in b.text()), None)
+        if boton is None:
+            print("No se encontró el botón del logo")
+            return
+        cargarIcono(boton, ListaIconos.ICONOS["subirimagen"])
+        boton.setIconSize(QSize(20, 20))
+        boton.setEnabled(True)
+        boton.clicked.connect(lambda: ReporteView.abrirLogo(boton))
+
+    @staticmethod
+    def abrirLogo(boton):
+        ruta, _ = QFileDialog.getOpenFileName(
+            boton.window(), "Seleccionar logo", "",
+            "Imágenes (*.png *.jpg *.jpeg *.bmp *.gif)")
+        if not ruta:
+            return
+        ReporteView.ruta_logo = ruta
+        if hasattr(ReporteView, "historial"):
+            ReporteView.historial.ruta_logo = ruta
+
+        hermanos = boton.parentWidget()
+        y = boton.geometry().center().y()
+
+        # Caja de texto en la misma fila que el botón
+        cajas = [c for c in hermanos.findChildren(QLineEdit) if c.parentWidget() is hermanos]
+        if cajas:
+            min(cajas, key=lambda c: abs(c.geometry().center().y() - y)).setText(ruta)
+
+        # Recuadro vacío justo debajo del botón
+        recuadros = [l for l in hermanos.findChildren(QLabel)
+                     if l.parentWidget() is hermanos and not l.text() and l.geometry().top() > y]
+        imagen = QPixmap(ruta)
+        if recuadros and not imagen.isNull():
+            recuadro = min(recuadros, key=lambda l: l.geometry().top())
+            recuadro.setPixmap(imagen.scaled(recuadro.size(), Qt.KeepAspectRatio,
+                                             Qt.SmoothTransformation))
+            
     def llenarDataFormulariosReportes():
         ReporteGeneral.cargarDataFormulariosReporte(ReporteView.main, ReporteView.idproyecto)
         ReporteAnexo1.cargarDataFormulariosAnexoGeneral(ReporteView.main, ReporteView.idproyecto)
@@ -196,7 +247,19 @@ class ReporteView:
         tab_widget_reporte = main.findChild(QTabWidget, "tabWidget_reporte")
         if not tab_widget_reporte:
             return
+        
+        current_index = tab_widget_reporte.currentIndex()
 
+        if current_index == 3:
+            choice = ReporteView.mostrarDialogoExportacion()
+            if choice:
+                ruta = historial_reporte.ruta_exportar(ReporteView.idproyecto, choice)
+                if os.path.isfile(ruta):
+                    ReporteView.guardarReporteTipo(ruta)
+                else:
+                    mostrar_mensaje("Exportar", "Primero genere el reporte.", "advertencia")
+            return
+        
         current_index = tab_widget_reporte.currentIndex()
         if current_index not in [0, 1, 2]:
             return
@@ -271,6 +334,18 @@ class ReporteView:
         elif tipo == "Anexo2":
             lb_vistaPrevia = ReporteView.main.findChild(QLabel, "lb_imagen_componente_A2")
             ReporteView.imagePathAnexo2 = MetodosGenerales.cargarImagenLocal(lb_vistaPrevia)
+
+    @staticmethod
+    def mostrarReporteConPendientes(main):
+        from services.reportes.automatico.reporte_automatico_service import ReporteAutomaticoService
+        if ReporteAutomaticoService.hay_pendientes(ReporteView.idproyecto):
+            ReporteView._servicio = ReporteAutomaticoService(
+                main, ReporteView.idproyecto, ReporteView.nameproyecto)
+            ReporteView._servicio.finalizado.connect(
+                lambda: ReporteView.crearReporteGeneral(main))
+            ReporteView._servicio.procesar_pendientes()
+        else:
+            ReporteView.crearReporteGeneral(main)
     
     def crearReporteGeneral(main):
         if ReporteView.idproyecto:
@@ -336,7 +411,15 @@ class ReporteView:
                 # Mostrar pdf
                 ReporteView.mostrarReporte(main, relative_pdf_path)
             else:
-                print('Historial de Reportes')
+                word, pdf = historial_reporte.generar_docx(
+                    ReporteView.historial, ReporteView.idproyecto, ReporteView.nameproyecto)
+                loading = LoadingView.mostrarLoading()
+                hilo = MostrarReporteAnexo1Thread(word, pdf)
+                hilo.task_finishAnexo1Report.connect(loading.close)
+                hilo.start()
+                loading.exec()
+                if os.path.isfile(pdf):
+                    ReporteView.mostrarReporte(main, pdf)
 
     @staticmethod
     def convertir_docx_a_pdf(input_file, output_file):
@@ -430,6 +513,12 @@ class ReporteView:
                     idcomponente = main.findChild(QComboBox, "cb_componentes_anexos").currentData()
                     ReporteAnexo2.guardarDatosDinamicosAnexo2(widget_anexo2, idcomponente)
                     mostrar_mensaje("Datos Guardados", "Los datos se guardaron correctamente.", "informacion")
+                elif current_index == 3:
+                    ok = historial_reporte.guardar(ReporteView.historial, ReporteView.idproyecto)
+                    if ok:
+                        mostrar_mensaje("Datos Guardados", "Los datos se guardaron correctamente.", "informacion")
+                    else:
+                        mostrar_mensaje("Error", "No se pudo guardar el historial.", "advertencia")
     
     def mostrarReporte(main, file):
         ruta_pdf = resource_path(file)
@@ -476,7 +565,7 @@ class ReporteView:
         # guardar referencia para que no se destruya mientras trabaja
         ReporteView._servicio = ReporteAutomaticoService(
             ReporteView.main, ReporteView.idproyecto, ReporteView.nameproyecto, dlg.arbol)
-        ReporteView._servicio.generar(pedidos)
+        ReporteView._servicio.generar(pedidos, dlg.destino())
         
     def actualizarListaImagenesReporte():
         if ReporteView.idproyecto:
@@ -488,7 +577,9 @@ class ReporteView:
                 Reporte.mostrarListaImagenesReporteAnexos(ReporteView.main, ReporteView.idproyecto, "ANEXO1")
             elif current_index == 2:
                 Reporte.mostrarListaImagenesReporteAnexos(ReporteView.main, ReporteView.idproyecto, "ANEXO2")
-    
+            elif current_index == 3:
+                historial_reporte.abrir_graficas(ReporteView.idproyecto)
+
     ######## REPORTE ANEXO 1 - 2 ########
     def cargarValoresAnexos():
         widget_anexo1 = ReporteView.main.findChild(QWidget, "widget_elementos_dinamicos_anexo_A1")

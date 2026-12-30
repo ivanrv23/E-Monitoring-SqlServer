@@ -750,7 +750,79 @@ class ReporteModel:
         finally:
             if conexion:
                 conexion.close()
-    
+
+    @staticmethod
+    def mdlGuardarHistorial(data):
+        # data = [id_proyecto, encabezado, pie, titulo, asunto, descripcion, logo, equipos_json]
+        conn = None
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM reporte_historial WHERE id_proyecto = ?", (data[0],))
+            existe = cur.fetchone()[0] > 0
+            logo = data[6]
+
+            if existe:
+                if logo is not None:
+                    cur.execute("""
+                        UPDATE reporte_historial
+                        SET encabezado_reporte = ?, pie_reporte = ?, titulo_reporte = ?,
+                            asunto_reporte = ?, descripcion_reporte = ?, equipos_reporte = ?,
+                            logo_reporte = ?
+                        WHERE id_proyecto = ?
+                    """, (data[1], data[2], data[3], data[4], data[5], data[7], logo, data[0]))
+                else:
+                    # sin logo nuevo: se conserva el que ya está guardado
+                    cur.execute("""
+                        UPDATE reporte_historial
+                        SET encabezado_reporte = ?, pie_reporte = ?, titulo_reporte = ?,
+                            asunto_reporte = ?, descripcion_reporte = ?, equipos_reporte = ?
+                        WHERE id_proyecto = ?
+                    """, (data[1], data[2], data[3], data[4], data[5], data[7], data[0]))
+            else:
+                if logo is not None:
+                    cur.execute("""
+                        INSERT INTO reporte_historial (id_proyecto, encabezado_reporte, pie_reporte,
+                            titulo_reporte, asunto_reporte, descripcion_reporte, equipos_reporte, logo_reporte)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (data[0], data[1], data[2], data[3], data[4], data[5], data[7], logo))
+                else:
+                    cur.execute("""
+                        INSERT INTO reporte_historial (id_proyecto, encabezado_reporte, pie_reporte,
+                            titulo_reporte, asunto_reporte, descripcion_reporte, equipos_reporte)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (data[0], data[1], data[2], data[3], data[4], data[5], data[7]))
+            conn.commit()
+            return True
+        except Exception as e:
+            print("Error al guardar historial: " + str(e))
+            if conn:
+                conn.rollback()
+            return False
+        finally:
+            if conn:
+                conn.close()
+
+    @staticmethod
+    def mdlObtenerHistorial(idproyecto):
+        conn = None
+        sql = """SELECT * FROM reporte_historial WHERE id_proyecto = ?;"""
+        try:
+            conn = Connection.connectionDB()
+            cur = conn.cursor()
+            cur.execute(sql, (idproyecto,))
+            row = cur.fetchone()
+            if row:
+                return tuple(row)
+            else:
+                return None
+        except Exception as e:
+            print("Error al obtener historial: " + str(e))
+            return None
+        finally:
+            if conn:
+                conn.close()
+
     @staticmethod
     def mdlObtenerDatosFirma(proyectoid):
         conn = None

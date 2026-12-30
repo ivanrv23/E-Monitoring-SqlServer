@@ -113,6 +113,14 @@ class ReporteController:
     def ctrlGuardarInformacionReporte(data):
         respuesta = ReporteModel.mdlGuardarInformacionReporte(data)
         return respuesta
+
+    def ctrlGuardarHistorial(data):
+        respuesta = ReporteModel.mdlGuardarHistorial(data)
+        return respuesta
+
+    def ctrlObtenerHistorial(idproyecto):
+        respuesta = ReporteModel.mdlObtenerHistorial(idproyecto)
+        return respuesta
     
     def ctrlObtenerDatosFirma(proyectoid):
         respuesta = ReporteModel.mdlObtenerDatosFirma(proyectoid)

@@ -1904,6 +1904,11 @@ class UmbralView:
                 "Impedancia": "IP",
             }
             return options
+        elif tipo == 'TILTMETER':
+            return {
+                "Variación Angular": "angular",
+                "Temperatura": "temperatura",
+            }
         else:
             options = {
                   
@@ -3411,4 +3416,169 @@ class UmbralView:
         dialog.resize(total_width + 50, dialog.height())  # Añadir un margen adicional si es necesario
         # Mostrar el diálogo
         dialog.exec()
-    
+    @staticmethod
+    def modalUmbralesTiltmeter(proyectoid, tipo="TILTMETER"):
+        UmbralView._modalTiltmeter(proyectoid, tipo, personalizado=False)
+
+    @staticmethod
+    def modalUmbralesPersonalizadosTiltmeter(proyectoid, tipo="TILTMETER"):
+        UmbralView._modalTiltmeter(proyectoid, tipo, personalizado=True)
+
+    @staticmethod
+    def _modalTiltmeter(proyectoid, tipo, personalizado):
+        dialog = QDialog()
+        clase = "Personalizados" if personalizado else "Generales"
+        dialog.setWindowTitle(f"Umbrales {clase} - Tiltmeter")
+        layout = QVBoxLayout(dialog)
+
+        combo_compo = QComboBox()
+        combo_compo.addItem("TODOS", userData=0)
+        for c in InterfazController.ctrlListarComponentesProyecto(proyectoid) or []:
+            combo_compo.addItem(c[2], userData=c[0])
+        layout.addWidget(QLabel("Seleccione Componente:"))
+        layout.addWidget(combo_compo)
+
+        combo_equipo = QComboBox()
+        if personalizado:
+            layout.addWidget(QLabel("Seleccione Tiltmeter:"))
+            layout.addWidget(combo_equipo)
+
+        options = UmbralView.retornarArregloTipo(tipo)
+        combo_tipo = QComboBox()
+        combo_tipo.addItems(options.keys())
+        btn_agregar = QPushButton("Agregar Fila")
+        fila = QHBoxLayout()
+        fila.addWidget(QLabel("Seleccione Umbral:"))
+        fila.addWidget(combo_tipo)
+        fila.addWidget(btn_agregar)
+        layout.addLayout(fila)
+
+        table = QTableWidget(0, 5)
+        table.setContextMenuPolicy(Qt.CustomContextMenu)
+        layout.addWidget(table)
+
+        btn_confirmar = QPushButton("Confirmar")
+        pie = QHBoxLayout()
+        pie.addStretch()
+        pie.addWidget(btn_confirmar)
+        layout.addLayout(pie)
+
+        def agregar_fila(umbral=None):
+            row = table.rowCount()
+            table.insertRow(row)
+            condicion = QTableWidgetItem(umbral[3] if umbral else "")
+            if umbral:
+                condicion.setData(Qt.UserRole, umbral[0])
+            table.setItem(row, 0, condicion)
+
+            color = QPushButton()
+            if umbral:
+                color.setStyleSheet(f"background-color: {umbral[4]};")
+            color.clicked.connect(lambda *a, b=color: MetodosGenerales.cambiarColorBoton(b))
+            table.setCellWidget(row, 1, color)
+
+            table.setItem(row, 2, QTableWidgetItem(umbral[5] if umbral else ""))
+
+            rango = QDoubleSpinBox()
+            rango.setRange(-1e9, 1e9)
+            rango.setDecimals(5)
+            if umbral:
+                rango.setValue(float(umbral[6]))
+            table.setCellWidget(row, 3, rango)
+
+            table.setItem(row, 4, QTableWidgetItem(umbral[8] if umbral else ""))
+
+        def cargar_umbrales():
+            selected_id = options[combo_tipo.currentText()]
+            medida = "°" if selected_id == "angular" else "°C"
+            table.setRowCount(0)
+            table.setHorizontalHeaderLabels(
+                ["Condición", "Color", "Riesgo", f"Rango ({medida})", "Acciones a realizar"])
+
+            if not personalizado:
+                umbrales = UmbralController.ctrlObtenerUmbralesAjustes(
+                    proyectoid, combo_compo.currentData(), selected_id, tipo)
+            elif combo_equipo.currentData():
+                umbrales = UmbralController.ctrlObtenerUmbralesPersonalizados(
+                    combo_equipo.currentData(), selected_id, tipo)
+            else:
+                umbrales = None
+
+            for umbral in umbrales or [None] * 3:
+                agregar_fila(umbral)
+
+        def cargar_equipos():
+            combo_equipo.blockSignals(True)
+            combo_equipo.clear()
+            equipos = UmbralController.ctrlListarInstrumentosComponente(
+                proyectoid, combo_compo.currentData(), tipo)
+            for id_equipo, nombre, _ in equipos or []:
+                combo_equipo.addItem(nombre, userData=id_equipo)
+            if not equipos:
+                combo_equipo.addItem("Sin tiltmeters registrados", userData=None)
+            combo_equipo.blockSignals(False)
+
+        def cambiar_componente():
+            if personalizado:
+                cargar_equipos()
+            cargar_umbrales()
+
+        def confirmar():
+            destino = (combo_equipo if personalizado else combo_compo).currentData()
+            if personalizado and not destino:
+                mostrar_mensaje("Advertencia", "Debe seleccionar un tiltmeter.", 'advertencia')
+                return
+            ok, msg = UmbralView.validarFilasUmbral(table, permitir_negativos=True)
+            if not ok:
+                mostrar_mensaje("Validación de umbrales", msg, 'advertencia')
+                return
+
+            data = []
+            for row in range(table.rowCount()):
+                condicion = table.item(row, 0)
+                rango = table.cellWidget(row, 3).value()
+                if condicion.text().strip() and rango != 0:
+                    data.append({
+                        "id": condicion.data(Qt.UserRole),
+                        "condicion": condicion.text(),
+                        "color": table.cellWidget(row, 1).palette().button().color().name(),
+                        "riesgo": table.item(row, 2).text(),
+                        "rango": rango,
+                        "acciones": table.item(row, 4).text(),
+                    })
+
+            guardar = (UmbralController.ctrlGuardarUmbralesPersonalizados if personalizado
+                       else UmbralController.ctrlGuardarUmbralesEquipos)
+            if guardar(proyectoid, destino, options[combo_tipo.currentText()], data, tipo):
+                cargar_umbrales()
+                mostrar_mensaje("Guardado", "Se guardó el umbral.", 'informacion')
+            else:
+                mostrar_mensaje("Error", "Error al guardar umbral", 'error')
+
+        def menu_contextual(position):
+            item = table.itemAt(position)
+            if not item:
+                return
+            menu = QMenu()
+            eliminar = menu.addAction("Eliminar")
+            if menu.exec(table.viewport().mapToGlobal(position)) != eliminar:
+                return
+            umbral_id = table.item(item.row(), 0).data(Qt.UserRole)
+            if umbral_id:
+                borrar = (UmbralController.ctrlEliminarUmbralPersonalizados if personalizado
+                          else UmbralController.ctrlEliminarUmbralEquipos)
+                if not borrar(umbral_id):
+                    mostrar_mensaje("Error", "No se pudo eliminar el umbral.", 'error')
+                    return
+            table.removeRow(item.row())
+
+        combo_compo.currentIndexChanged.connect(cambiar_componente)
+        combo_equipo.currentIndexChanged.connect(cargar_umbrales)
+        combo_tipo.currentIndexChanged.connect(cargar_umbrales)
+        btn_agregar.clicked.connect(lambda: agregar_fila())
+        btn_confirmar.clicked.connect(confirmar)
+        table.customContextMenuRequested.connect(menu_contextual)
+
+        cambiar_componente()
+        dialog.resize(600, 380)
+        dialog.exec()

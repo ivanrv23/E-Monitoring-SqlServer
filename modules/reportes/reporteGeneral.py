@@ -508,7 +508,7 @@ class ReporteGeneral:
             main.findChild(QLineEdit, "input_pie_pagina").setText(general[3])
             main.findChild(QLineEdit, "input_titulo").setText(general[4])
             main.findChild(QLineEdit, "input_lugar").setText(general[5])
-            main.findChild(QLineEdit, "input_mes_reporte").setText(general[6])
+            main.findChild(QLineEdit, "input_mes_reporte").setText(str(general[6] or ""))
             main.findChild(QLineEdit, "input_para").setText(general[7])
             main.findChild(QLineEdit, "input_de").setText(general[8])
             main.findChild(QLineEdit, "input_cc").setText(general[9])
@@ -555,7 +555,10 @@ class ReporteGeneral:
         lista_celdas = ReporteController.ctrlObtenerListaCeldas(idproyecto,id_componente)
         lista_acelerografos = ReporteController.ctrlObtenerListaAcelerografos(idproyecto,id_componente)
         lista_sondajes = ReporteController.ctrlObtenerListaSondajesTDR(idproyecto,id_componente)
-        imagenesReporte = ReporteController.ctrlObtenerListaImagenesReporte(id_componente)
+        imagenesReporte = []
+        for componente in ReporteController.ctrlObtenerComponentes(idproyecto) or []:
+            imagenes = ReporteController.ctrlObtenerListaImagenesReporte(componente[0])
+            imagenesReporte.extend(imagenes or [])
         # Crear instancia de DocxReport
         docx_report = DocxReport()
         # Generar el contenido del documento Word

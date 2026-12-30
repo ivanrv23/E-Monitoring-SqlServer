@@ -10,6 +10,7 @@ class ListaIconos:
         "celdas": "resources/iconos/adicional/celdas.svg",
         "acelerografos": "resources/iconos/adicional/acelerografos.svg",
         "tdr": "resources/iconos/adicional/tdr.svg",
+        "tiltmeter": "resources/iconos/adicional/tiltmeter.svg",
         "analisis": "resources/iconos/adicional/analisis.svg",
         "reporte": "resources/iconos/adicional/reporte.svg",
         "usuarios": "resources/iconos/adicional/usuarios.svg",

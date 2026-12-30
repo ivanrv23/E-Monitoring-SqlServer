@@ -20,6 +20,7 @@ from controllers.TerrenoController import TerrenoController
 from controllers.EquipoController import EquipoController
 from utils.shared.arbolmarcado import TreeCheckbox
 from controllers.VoladuraController import VoladuraController
+from controllers.TiltmeterController import TiltmeterController
 
 class RegistroEquipos:
     
@@ -284,6 +285,56 @@ class RegistroEquipos:
         lblrespuesta.setText("")
         botonguardar.clicked.connect(guardarNuevoTDR)
         dialogoTDR.exec()
+
+    ###############################Tiltmeter########################################
+    def mostrarDialogoRegistroTiltmeter(proyecto_id):
+        ui_file = QUiLoader().load(resource_path("ui/nuevotiltmeter.ui"), None)
+        dialogo = QDialog()
+        dialogo.setWindowTitle("Nuevo Tiltmeter")
+        layout = QVBoxLayout(dialogo)
+        layout.addWidget(ui_file)
+
+        combo_componente = dialogo.findChild(QComboBox, "cb_lista_componentes")
+        nombre = dialogo.findChild(QLineEdit, "input_sondaje")
+        este = dialogo.findChild(QDoubleSpinBox, "input_este")
+        norte = dialogo.findChild(QDoubleSpinBox, "input_norte")
+        elevacion = dialogo.findChild(QDoubleSpinBox, "input_nivel")
+        azimut = dialogo.findChild(QSpinBox, "input_azimut")
+        combo_estado = dialogo.findChild(QComboBox, "combo_estado_tiltmeter")
+        boton = dialogo.findChild(QPushButton, "btn_registrar")
+        mensaje = dialogo.findChild(QLabel, "label_mensaje")
+
+        combo_estado.addItem("Operativo", 1)
+        combo_estado.addItem("Inoperativo", 0)
+        RegistroEquipos.llenar_componentes_combo(proyecto_id, combo_componente)
+
+        def avisar(texto, color):
+            mensaje.setText(texto)
+            mensaje.setStyleSheet(f"color: {color};")
+
+        def guardar():
+            componente = combo_componente.currentData()
+            texto = nombre.text().strip()
+            if not texto or componente is None:
+                avisar("Ingrese el nombre y el componente.", "orange")
+                return
+            data = [texto, este.value(), norte.value(), elevacion.value(),
+                    azimut.value(), componente, combo_estado.currentData()]
+            respuesta = TiltmeterController.ctrlGuardarEquipo(proyecto_id, data)
+            if respuesta == "NO":
+                avisar("El nombre y el componente ya existen.", "orange")
+            elif respuesta:
+                avisar("Tiltmeter guardado exitosamente.", "green")
+                nombre.clear()
+                for casilla in (este, norte, elevacion, azimut):
+                    casilla.setValue(0)
+                combo_estado.setCurrentIndex(0)
+            else:
+                avisar("Error al guardar el tiltmeter.", "red")
+
+        mensaje.setText("")
+        boton.clicked.connect(guardar)
+        dialogo.exec()
         
     ###############################Acelerógrafos########################################
     def dialogoRegistroAcelerografos(proyecto_id):
@@ -1134,6 +1185,85 @@ class RegistroEquipos:
             if i > 0 and token in operadores and tokens[i - 1] in operadores:
                 return False
         return True
+    
+    def actualizarTiltmeter(idproyecto, idcomponente, idinstrumento, treewidget, reiniciarvistas):
+        equipo = TiltmeterController.ctrlObtenerEquipo(idinstrumento)
+        if not equipo:
+            mostrar_mensaje("Tiltmeter", "No se pudo cargar el equipo.", "advertencia")
+            return
+        idequipo, nombreactual, este, norte, elevacion, azimut, estado = equipo
+
+        ui = QUiLoader().load(resource_path("ui/nuevotiltmeter.ui"), None)
+        dialogo = QDialog()
+        dialogo.setWindowTitle("Editar Tiltmeter")
+        QVBoxLayout(dialogo).addWidget(ui)
+
+        combo = dialogo.findChild(QComboBox, "cb_lista_componentes")
+        nombre = dialogo.findChild(QLineEdit, "input_sondaje")
+        casillas = [dialogo.findChild(QDoubleSpinBox, n)
+                    for n in ("input_este", "input_norte", "input_nivel")]
+        giro = dialogo.findChild(QSpinBox, "input_azimut")
+        combo_estado = dialogo.findChild(QComboBox, "combo_estado_tiltmeter")
+        boton = dialogo.findChild(QPushButton, "btn_registrar")
+        mensaje = dialogo.findChild(QLabel, "label_mensaje")
+
+        RegistroEquipos.llenar_componentes_combo(idproyecto, combo)
+        combo.setCurrentIndex(combo.findData(int(idcomponente)))
+        nombre.setText(nombreactual)
+        for casilla, valor in zip(casillas, (este, norte, elevacion)):
+            casilla.setValue(float(valor or 0))
+        giro.setValue(int(azimut or 0))
+        combo_estado.addItem("Operativo", 1)
+        combo_estado.addItem("Inoperativo", 0)
+        combo_estado.setCurrentIndex(combo_estado.findData(int(estado)))
+        boton.setText("ACTUALIZAR")
+        mensaje.setText("")
+
+        def guardar():
+            texto = nombre.text().strip()
+            componente = combo.currentData()
+            if not texto:
+                mensaje.setText("Ingrese el nombre.")
+                return
+            data = [texto, *[c.value() for c in casillas], giro.value(),
+                    componente, combo_estado.currentData()]
+            respuesta = TiltmeterController.ctrlActualizarEquipo(idinstrumento, idequipo, data)
+            if respuesta == "NO":
+                mensaje.setText("El nombre y el componente ya existen.")
+                return
+            if not respuesta:
+                mensaje.setText("Error al actualizar el tiltmeter.")
+                return
+            dialogo.accept()
+            if str(componente) == str(idcomponente):
+                TreeCheckbox.actualizarTextoCheckboxEquipo(
+                    treewidget, idcomponente, "Tiltmeter", "tiltmeter", nombreactual, texto)
+            else:
+                TreeCheckbox.eliminarCheckbox(treewidget, "Tiltmeter", idinstrumento, "tiltmeter")
+                TreeCheckbox.crearNuevoGrupoCheckboxesSimple(
+                    treewidget, combo.currentText(), componente, idproyecto, "Tiltmeter", "13",
+                    [(idinstrumento, None, None, texto, idequipo)], "tiltmeter")
+            reiniciarvistas("Tiltmeter")
+            from views.datos_view import DatosView
+            DatosView.obtenerEquiposMarcados()
+
+        boton.clicked.connect(guardar)
+        dialogo.exec()
+
+    def eliminar_tiltmeter(idproyecto, idinstrumento, nombre, treewidget, reiniciarvistas):
+        respuesta = QMessageBox.question(
+            None, "Eliminar Tiltmeter",
+            f"¿Está seguro de eliminar '{nombre}' y todas sus lecturas?")
+        if respuesta != QMessageBox.Yes:
+            return
+        equipo = TiltmeterController.ctrlObtenerEquipo(idinstrumento)
+        if equipo and TiltmeterController.ctrlEliminarEquipo(idproyecto, idinstrumento, equipo[0]):
+            TreeCheckbox.eliminarCheckbox(treewidget, "Tiltmeter", idinstrumento, "tiltmeter")
+            reiniciarvistas("Tiltmeter")
+            from views.datos_view import DatosView
+            DatosView.obtenerEquiposMarcados()
+        else:
+            mostrar_mensaje("Tiltmeter", "No se pudo eliminar el equipo.", "advertencia")
     
     def convertir_formula_sentencia(formula):
         reemplazos = {

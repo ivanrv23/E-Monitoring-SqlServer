@@ -20,6 +20,7 @@ from views.piezometros_view import PiezometrosView
 from views.celdas_view import CeldasView
 from views.acelerografos_view import AcelerografosView
 from views.sondajestdr_view import SondajetdrView
+from views.tiltmeter_view import TiltmeterView
 from views.analisis_view import AnalisisView
 from views.reporte_view import ReporteView
 from views.usuarios_view import UsuariosView
@@ -29,6 +30,7 @@ from modules.datos.subirTopografias import SubirTopografias
 from modules.datos.subirPrismas import SubirPrismas
 from modules.datos.subirInclinometros import SubirInclinometros
 from modules.datos.subirPiezometros import SubirPiezometros
+from modules.datos.subirTiltmeter import SubirTiltmeter
 from modules.umbrales.umbralesEquipos import UmbralView
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from modules.empresa.empresaconfiguracion import EmpresaConfiguracion
@@ -80,6 +82,33 @@ class MainView:
     respuesta = SoftwareConfiguracion.obtenerDataSoftware()
     version = respuesta[23]
     mostrararbol = True
+
+    def cargarFormatoTiltmeter():
+        if not MainView.proyecto_id:
+            mostrar_mensaje("Sin Proyecto", "Inicie un proyecto primero.", "advertencia")
+            return
+        SubirTiltmeter.cargarFormato(MainView.main_window, MainView.proyecto_id)
+        TiltmeterView.estadochecklist = True
+        DatosView.estadochecklist = True
+        pagina = MainView.main_window.findChild(QStackedWidget, "stackedWidget_principal").currentIndex()
+        if pagina in (1, 10):
+            MainView.verificarTipoVista(pagina, MainView.main_window,
+                                        MainView.proyecto_id, MainView.proyecto_name)
+
+    def mostrarDialogoRegistroTiltmeter():
+        if not MainView.proyecto_id:
+            mostrar_mensaje("Sin Proyecto", "Inicie un proyecto primero.", "advertencia")
+            return
+        RegistroEquipos.mostrarDialogoRegistroTiltmeter(MainView.proyecto_id)
+        TiltmeterView.estadochecklist = True
+        pagina = MainView.main_window.findChild(QStackedWidget, "stackedWidget_principal").currentIndex()
+        if pagina == 10:
+            TiltmeterView.inicializarVistaTiltmeter(
+                MainView.main_window, MainView.proyecto_id, MainView.proyecto_name)
+        DatosView.estadochecklist = True
+        if pagina == 1:
+            DatosView.inicializarVistaDatos(
+                MainView.main_window, MainView.proyecto_id, MainView.proyecto_name)
     
     @staticmethod
     def InterfazPrincipal():
@@ -94,6 +123,21 @@ class MainView:
             if MainView.main_window is None:
                 raise RuntimeError("No se pudo cargar la ventana principal desde el archivo UI.")
             MainView.main_window.setWindowTitle(f"E-MONITORING {MainView.version} - {MainView.proyecto_name.upper()}")
+
+            ############################## ÁRBOL TILTMETER #############################
+            from PySide6.QtWidgets import QVBoxLayout
+            stacked = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
+            if stacked.findChild(QTreeWidget, "tree_actual_tiltmeter") is None:
+                pagina = stacked.findChild(QWidget, "page_checks_tiltmeter")
+                if pagina is None:
+                    pagina = QWidget()
+                    pagina.setObjectName("page_checks_tiltmeter")
+                    analisis = stacked.findChild(QWidget, "page_checks_analisis")
+                    stacked.insertWidget(stacked.indexOf(analisis), pagina)
+                layout = pagina.layout() or QVBoxLayout(pagina)
+                arbol = QTreeWidget()
+                arbol.setObjectName("tree_actual_tiltmeter")
+                layout.addWidget(arbol)
 
             ################################ TÍTULO DASHBOARD POR DEFECTO #################################
             label_dashboard = MainView.main_window.findChild(QLabel, "label_dashboard")
@@ -112,6 +156,7 @@ class MainView:
                 "celdas": MainView.main_window.findChild(QPushButton, "btn_menu_celdas"),
                 "acelerografos": MainView.main_window.findChild(QPushButton, "btn_menu_acelerografos"),
                 "tdr": MainView.main_window.findChild(QPushButton, "btn_menu_tdr"),
+                "tiltmeter": MainView.main_window.findChild(QPushButton, "btn_menu_tiltmeter"),
                 "analisis": MainView.main_window.findChild(QPushButton, "btn_menu_analisis"),
                 "reporte": MainView.main_window.findChild(QPushButton, "btn_menu_reporte"),
                 "usuarios": MainView.main_window.findChild(QPushButton, "btn_menu_usuarios")
@@ -127,18 +172,26 @@ class MainView:
                 boton_activo.setStyleSheet(estilo_resaltado)
             
             def cambiar_pagina(pagina_index):
-                if pagina_index == 12:
+                if pagina_index == 13:
                     if not Session.is_authenticated() or Session.get_idrole() != 1:
                         return
                 MainView.main_window.findChild(QStackedWidget, "stackedWidget_principal").setCurrentIndex(pagina_index)
-                if pagina_index == 3 or pagina_index == 4:
-                    MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks").setCurrentIndex(2)
-                elif pagina_index < 10 or pagina_index > 0:
-                    MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks").setCurrentIndex(pagina_index-1)
+
+                lista = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
+                if pagina_index in (3, 4):
+                    lista.setCurrentIndex(2)
+                elif pagina_index == 10:
+                    pagina = lista.findChild(QTreeWidget, "tree_actual_tiltmeter")
+                    while pagina.parentWidget() != lista:
+                        pagina = pagina.parentWidget()
+                    lista.setCurrentWidget(pagina)
+                else:
+                    lista.setCurrentIndex(pagina_index - 1)
+
                 boton_activo = list(MainView.botones_menu.values())[pagina_index]
                 resaltar_boton_activo(boton_activo)
                 MainView.verificarTipoVista(pagina_index, MainView.main_window, MainView.proyecto_id, MainView.proyecto_name)
-            
+
             ############################ MENÚ ################################
             MainView.botones_menu["Dashboard"].clicked.connect(lambda: cambiar_pagina(0))
             MainView.botones_menu["datos"].clicked.connect(lambda: cambiar_pagina(1))
@@ -150,9 +203,10 @@ class MainView:
             MainView.botones_menu["celdas"].clicked.connect(lambda: cambiar_pagina(7))
             MainView.botones_menu["acelerografos"].clicked.connect(lambda: cambiar_pagina(8))
             MainView.botones_menu["tdr"].clicked.connect(lambda: cambiar_pagina(9))
-            MainView.botones_menu["analisis"].clicked.connect(lambda: cambiar_pagina(10))
-            MainView.botones_menu["reporte"].clicked.connect(lambda: cambiar_pagina(11))
-            MainView.botones_menu["usuarios"].clicked.connect(lambda: cambiar_pagina(12))
+            MainView.botones_menu["tiltmeter"].clicked.connect(lambda: cambiar_pagina(10))
+            MainView.botones_menu["analisis"].clicked.connect(lambda: cambiar_pagina(11))
+            MainView.botones_menu["reporte"].clicked.connect(lambda: cambiar_pagina(12))
+            MainView.botones_menu["usuarios"].clicked.connect(lambda: cambiar_pagina(13))
             if Session.is_authenticated() and Session.get_idrole() == 1:
                 MainView.botones_menu["usuarios"].show()
             else:
@@ -388,7 +442,83 @@ class MainView:
             cargarIcono(btn_configurar_ejes_tdr, ListaIconos.ICONOS["configurar_ejes"])
             btn_umbral_tdr = MainView.main_window.findChild(QPushButton, "btn_umbral_tdr")
             cargarIcono(btn_umbral_tdr, ListaIconos.ICONOS["umbral"])
-            
+
+            # Estilo de botones y combos de Tiltmeter (similar a TDR)
+            estilo_boton = """
+                QPushButton {
+                    background-color: #f0f0f0;
+                    border: 1px solid #c8c8c8;
+                    border-radius: 5px;
+                    min-width: 22px;
+                    min-height: 22px;
+                    max-width: 22px;
+                    max-height: 22px;
+                }
+                QPushButton:hover { background-color: #e0ecf8; border-color: #3b84d0; }
+                QPushButton:pressed { background-color: #c9ddf2; }
+            """
+            estilo_combo = """
+                QComboBox {
+                    background-color: #f0f0f0;
+                    border: 1px solid #c8c8c8;
+                    border-radius: 5px;
+                    padding: 2px 6px;
+                    min-height: 18px;
+                }
+            """
+            for nombre in ("btn_refrescar_vista_tiltmeter", "btn_umbral_tiltmeter",
+                           "btn_ejes_tiltmeter", "btn_imagen_tiltmeter",
+                           "btn_reporte_grafica_tiltmeter", "btn_voz_tiltmeter"):
+                btn = MainView.main_window.findChild(QPushButton, nombre)
+                if btn:
+                    btn.setStyleSheet(estilo_boton)
+                    btn.setIconSize(QSize(16, 16))
+
+            for nombre in ("cb_tipo_graficas_tiltmeter", "combo_medida_tiltmeter"):
+                combo = MainView.main_window.findChild(QComboBox, nombre)
+                if combo:
+                    combo.setStyleSheet(estilo_combo)
+
+            ############################## BOTONES TILTMETER #############################
+            def copiar_estilo(origen, destino):
+                if origen is None or destino is None:
+                    return
+                if origen.styleSheet():
+                    destino.setStyleSheet(origen.styleSheet())
+                destino.setMinimumSize(origen.minimumSize())
+                destino.setMaximumSize(origen.maximumSize())
+                destino.setCursor(origen.cursor())
+
+            w = MainView.main_window
+            for sufijo_tdr, sufijo_tilt, icono in (
+                ("refrescar_vista_tdr", "refrescar_vista_tiltmeter", "refrescar_general"),
+                ("umbral_tdr", "umbral_tiltmeter", "umbral"),
+                ("ejes_tdr", "ejes_tiltmeter", "configurar_ejes"),
+                ("imagen_tdr", "imagen_tiltmeter", "imagenes"),
+                ("reporte_grafica_tdr", "reporte_grafica_tiltmeter", "add_imagen_reporte"),
+                ("voz_sondajestdr", "voz_tiltmeter", "asistente_voz"),
+            ):
+                origen = w.findChild(QPushButton, "btn_" + sufijo_tdr)
+                destino = w.findChild(QPushButton, "btn_" + sufijo_tilt)
+                if destino is None:
+                    print("No se encontró el botón: btn_" + sufijo_tilt)
+                    continue
+                copiar_estilo(origen, destino)
+                cargarIcono(destino, ListaIconos.ICONOS[icono])
+                if origen:
+                    destino.setIconSize(origen.iconSize())
+
+            # Barra superior, página y combos
+            barra_tdr = w.findChild(QPushButton, "btn_refrescar_vista_tdr").parentWidget()
+            btn_tilt = w.findChild(QPushButton, "btn_refrescar_vista_tiltmeter")
+            if btn_tilt:
+                barra_tilt = btn_tilt.parentWidget()
+                copiar_estilo(barra_tdr.parentWidget(), barra_tilt.parentWidget())
+                copiar_estilo(barra_tdr, barra_tilt)
+                for origen, destino in zip(barra_tdr.findChildren(QComboBox),
+                                           barra_tilt.findChildren(QComboBox)):
+                    copiar_estilo(origen, destino)
+
             ############################## BOTONES ANALISIS #############################
             btn_refrescar_vista_analisis = MainView.main_window.findChild(QPushButton, "btn_refrescar_vista_analisis")
             cargarIcono(btn_refrescar_vista_analisis, ListaIconos.ICONOS["refrescar_general"])
@@ -627,6 +757,22 @@ class MainView:
             # umbrales tdr
             actionUmbralesTDRPerso = MainView.main_window.findChild(QAction, "action_umbral_personalizado_tdr")
             actionUmbralesTDRPerso.triggered.connect(lambda: MainView.registrarUmbralPersonalizado('TDR'))
+
+            # umbrales tiltmeter (general y personalizado)
+            for accion_tdr, funcion in (
+                (actionUmbralesTDR, MainView.configurarUmbralesGeneralesInstrumentacion),
+                (actionUmbralesTDRPerso, MainView.registrarUmbralPersonalizado),
+            ):
+                accion_tilt = next(
+                    (a for menu in MainView.main_window.findChildren(QMenu)
+                     if accion_tdr in menu.actions()
+                     for a in menu.actions() if "tiltmeter" in a.text().lower()),
+                    None)
+                if accion_tilt:
+                    accion_tilt.triggered.connect(
+                        lambda *args, f=funcion: f('TILTMETER'))
+                else:
+                    print("No se encontró Tiltmeter en el menú de", accion_tdr.text())
             
             # inclinómetros
             actionNuevoInclinometro = MainView.main_window.findChild(QAction, "action_nuevo_Inclinometro")
@@ -652,6 +798,15 @@ class MainView:
             
             actionFallasTDR = MainView.main_window.findChild(QAction, "action_fallas_tdr")
             actionFallasTDR.triggered.connect(MainView.registraFallasTDR)
+
+            # Tiltmeter
+            accion_tiltmeter = next((a for a in MainView.main_window.findChildren(QAction)
+                                    if a.text() == "Nuevo Tiltmeter"), None)
+            if accion_tiltmeter:
+                accion_tiltmeter.triggered.connect(lambda *args: MainView.mostrarDialogoRegistroTiltmeter())
+            else:
+                print("No se encontró la acción 'Nuevo Tiltmeter'")
+                
             # Acelerpografos
             actionNuevoAcelerografo = MainView.main_window.findChild(QAction, "action_nuevo_acelerografo")
             actionNuevoAcelerografo.triggered.connect(MainView.mostrarDialogoRegistroAcelerografo)
@@ -675,6 +830,17 @@ class MainView:
             actionDataVoladura.triggered.connect(MainView.registrarDataVoladura)
             actionFormatoVoladuras = MainView.main_window.findChild(QAction, "actionCargar_Formato")            
             actionFormatoVoladuras.triggered.connect(MainView.subirFormatoDataVoladura)
+           
+            # Tiltmeter
+            menu_tilt = next((m for m in MainView.main_window.findChildren(QMenu)
+                              if m.title() == "Tiltmeter"), None)
+            if menu_tilt:
+                for accion in menu_tilt.actions():
+                    if accion.text() == "Cargar desde Tabla":
+                        accion.triggered.connect(lambda *args: MainView.registrarDataTiltmeter())
+                    elif accion.text() == "Cargar Formato":
+                        accion.triggered.connect(lambda *args: MainView.cargarFormatoTiltmeter())
+            
             # Cotas
             actionNuevaCotaTerreno = MainView.main_window.findChild(QAction, "action_nueva_cota_terreno")
             actionNuevaCotaTerreno.triggered.connect(MainView.mostrarDialogoRegistroCotaTerreno)
@@ -931,6 +1097,12 @@ class MainView:
         else:
             mostrar_mensaje("Sin Proyecto", "Inicie un proyecto primero.", "advertencia")
 
+    def registrarDataTiltmeter():               # <-- PUNTO 4
+        if MainView.proyecto_id:
+            SubirTiltmeter.registrarDataTiltmeter(MainView.main_window, MainView.proyecto_id)
+        else:
+            mostrar_mensaje("Sin Proyecto", "Inicie un proyecto primero.", "advertencia")
+
     def registrarCotasTerreno():
         if MainView.proyecto_id:
             SubirCotasTerreno.registroDataCotaTerreno(MainView.main_window, MainView.proyecto_id)
@@ -1138,6 +1310,8 @@ class MainView:
             treewidget = SondajetdrView.main.findChild(QTreeWidget, "tree_actual_tdr")
             result = CrearProyecto.dialogo_editar_componente(idcomponente, nombrecompo, treewidget, SondajetdrView.reiniciarVistasAfectadas)
         elif indexactual == 10:
+            mostrar_mensaje("Tiltmeter", "Edita o elimina componentes desde otra pestaña.", "informacion")
+        elif indexactual == 11:
             treewidget = AnalisisView.main.findChild(QTreeWidget, "tree_actual_analisis")
             result = CrearProyecto.dialogo_editar_componente(idcomponente, nombrecompo, treewidget, AnalisisView.reiniciarVistasAfectadas)
         else:
@@ -1185,6 +1359,8 @@ class MainView:
             treewidget = SondajetdrView.main.findChild(QTreeWidget, "tree_actual_tdr")
             result = CrearProyecto.eliminar_componente(idproyecto, idcomponente, nombrecompo, treewidget, SondajetdrView.reiniciarVistasAfectadas)
         elif indexactual == 10:
+            mostrar_mensaje("Tiltmeter", "Edita o elimina componentes desde otra pestaña.", "informacion")
+        elif indexactual == 11:
             treewidget = AnalisisView.main.findChild(QTreeWidget, "tree_actual_analisis")
             result = CrearProyecto.eliminar_componente(idproyecto, idcomponente, nombrecompo, treewidget, AnalisisView.reiniciarVistasAfectadas)
         else:
@@ -1256,6 +1432,7 @@ class MainView:
         CeldasView.reiniciarVistaCeldas(main, proyecto_id, proyecto_name)
         AcelerografosView.reiniciarVistaAcelerografos(main, proyecto_id, proyecto_name)
         SondajetdrView.reiniciarVistaTDR(main, proyecto_id, proyecto_name)
+        TiltmeterView.reiniciarVistaTiltmeter(main, proyecto_id, proyecto_name)
         AnalisisView.reiniciarVistaAnalisis(main, proyecto_id, proyecto_name)
         ReporteView.reiniciarVistaReporte(main, proyecto_id, proyecto_name)
         MainView.verificarTipoVista(pagina, main, proyecto_id, proyecto_name)
@@ -1285,11 +1462,13 @@ class MainView:
             AcelerografosView.inicializarVistaAcelerografos(main, proyecto_id, proyecto_name, MainView.acelerofechainicial, MainView.acelerofechafinal)
         elif pagina == 9: # TDR
             SondajetdrView.inicializarVistaSondajesTdr(main, proyecto_id, proyecto_name)
-        elif pagina == 10: # Analisis
+        elif pagina == 10: # Tiltmeter
+            TiltmeterView.inicializarVistaTiltmeter(main, proyecto_id, proyecto_name)
+        elif pagina == 11: # Analisis
             AnalisisView.inicializarVistaAnalisis(main, proyecto_id, proyecto_name, MainView.prismafechainicial, MainView.prismafechafinal)
-        elif pagina == 11: # Reporte
+        elif pagina == 12: # Reporte
             ReporteView.inicializarVistaReporte(main, proyecto_id, proyecto_name)
-        elif pagina == 12: # Usuarios
+        elif pagina == 13: # Usuarios
             UsuariosView.inicializarVistaUsuarios(main)
     
     def actualizarRangoFechas():
@@ -1488,6 +1667,8 @@ class MainView:
             elif tipo == 'TDR': # TDR
                 unidad = 1
                 UmbralView.modalUmbralesTDR(MainView.proyecto_id, tipo, unidad)
+            elif tipo == "TILTMETER":
+                UmbralView.modalUmbralesTiltmeter(MainView.proyecto_id)
             # PIEZOMETRO
             else:
                 if pagina == 6:
@@ -1525,6 +1706,8 @@ class MainView:
             elif tipo == 'TDR': # TDR
                 unidad = 1
                 UmbralView.modalUmbralesPersonalizadosTDR(MainView.proyecto_id, tipo, unidad)
+            elif tipo == 'TILTMETER':
+                UmbralView.modalUmbralesPersonalizadosTiltmeter(MainView.proyecto_id)
             # PIEZOMETRO
             else:
                 if pagina == 6:
@@ -1584,7 +1767,7 @@ class MainView:
         stacked_widget_lista_checks = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
         # Verifica si el índice actual del QStackedWidget principal es 11 u 12
         if stacked_widget_principal and stacked_widget_lista_checks and btn_visor:
-            if stacked_widget_principal.currentIndex() == 11 or stacked_widget_principal.currentIndex() == 12 or stacked_widget_principal.currentIndex() ==0:
+            if stacked_widget_principal.currentIndex() == 12 or stacked_widget_principal.currentIndex() == 13 or stacked_widget_principal.currentIndex() ==0:
                 stacked_widget_lista_checks.hide()
                 btn_visor.hide()
             else:

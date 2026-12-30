@@ -71,7 +71,7 @@
          <x>0</x>
          <y>0</y>
          <width>70</width>
-         <height>737</height>
+         <height>793</height>
         </rect>
        </property>
        <property name="minimumSize">
@@ -434,6 +434,25 @@ QToolTip {
             <width>30</width>
             <height>30</height>
            </size>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btn_menu_tiltmeter">
+          <property name="minimumSize">
+           <size>
+            <width>50</width>
+            <height>50</height>
+           </size>
+          </property>
+          <property name="maximumSize">
+           <size>
+            <width>50</width>
+            <height>50</height>
+           </size>
+          </property>
+          <property name="text">
+           <string/>
           </property>
          </widget>
         </item>
@@ -2091,8 +2110,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                       <rect>
                        <x>0</x>
                        <y>0</y>
-                       <width>917</width>
-                       <height>582</height>
+                       <width>674</width>
+                       <height>510</height>
                       </rect>
                      </property>
                      <property name="sizePolicy">
@@ -2504,8 +2523,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                       <rect>
                        <x>0</x>
                        <y>0</y>
-                       <width>917</width>
-                       <height>582</height>
+                       <width>674</width>
+                       <height>510</height>
                       </rect>
                      </property>
                      <property name="sizePolicy">
@@ -3296,8 +3315,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>943</width>
-                <height>608</height>
+                <width>98</width>
+                <height>28</height>
                </rect>
               </property>
              </widget>
@@ -3698,8 +3717,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>943</width>
-                <height>608</height>
+                <width>98</width>
+                <height>28</height>
                </rect>
               </property>
              </widget>
@@ -4026,8 +4045,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>943</width>
-                <height>608</height>
+                <width>98</width>
+                <height>28</height>
                </rect>
               </property>
              </widget>
@@ -4343,14 +4362,213 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
                <rect>
                 <x>0</x>
                 <y>0</y>
-                <width>943</width>
-                <height>608</height>
+                <width>98</width>
+                <height>28</height>
                </rect>
               </property>
              </widget>
             </widget>
            </item>
           </layout>
+         </widget>
+         <widget class="QWidget" name="page">
+          <widget class="QScrollArea" name="scrollArea_68">
+           <property name="geometry">
+            <rect>
+             <x>10</x>
+             <y>10</y>
+             <width>954</width>
+             <height>40</height>
+            </rect>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>40</height>
+            </size>
+           </property>
+           <property name="styleSheet">
+            <string notr="true"/>
+           </property>
+           <property name="widgetResizable">
+            <bool>true</bool>
+           </property>
+           <widget class="QWidget" name="scrollAreaWidgetContents_72">
+            <property name="geometry">
+             <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>952</width>
+              <height>38</height>
+             </rect>
+            </property>
+            <layout class="QHBoxLayout" name="horizontalLayout_59">
+             <property name="leftMargin">
+              <number>6</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>6</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QPushButton" name="btn_refrescar_vista_tiltmeter">
+               <property name="toolTip">
+                <string>Actualizar Vista</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="cb_tipo_graficas_tiltmeter">
+               <property name="minimumSize">
+                <size>
+                 <width>120</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="toolTip">
+                <string>Tipos de Gráfica</string>
+               </property>
+               <property name="styleSheet">
+                <string notr="true"/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="combo_medida_tiltmeter">
+               <property name="minimumSize">
+                <size>
+                 <width>100</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="toolTip">
+                <string>Unidades de Medida</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="horizontalSpacer_93">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QLabel" name="label_153">
+               <property name="font">
+                <font>
+                 <weight>75</weight>
+                 <bold>true</bold>
+                </font>
+               </property>
+               <property name="text">
+                <string>TILTMETER</string>
+               </property>
+               <property name="alignment">
+                <set>Qt::AlignCenter</set>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="horizontalSpacer_100">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_umbral_tiltmeter">
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_ejes_tiltmeter">
+               <property name="toolTip">
+                <string>Configurar Ejes</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_reporte_grafica_tiltmeter">
+               <property name="toolTip">
+                <string>Imagen a Reporte Anexos</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_imagen_tiltmeter">
+               <property name="toolTip">
+                <string>Imagen a Reporte General</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btn_voz_tiltmeter">
+               <property name="toolTip">
+                <string>Asistente de Voz</string>
+               </property>
+               <property name="text">
+                <string/>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+          <widget class="QScrollArea" name="scrollArea_69">
+           <property name="geometry">
+            <rect>
+             <x>10</x>
+             <y>60</y>
+             <width>954</width>
+             <height>615</height>
+            </rect>
+           </property>
+           <property name="widgetResizable">
+            <bool>true</bool>
+           </property>
+           <widget class="QWidget" name="widget_tiltmeter">
+            <property name="geometry">
+             <rect>
+              <x>0</x>
+              <y>0</y>
+              <width>952</width>
+              <height>613</height>
+             </rect>
+            </property>
+           </widget>
+          </widget>
          </widget>
          <widget class="QWidget" name="page_analisis">
           <property name="styleSheet">
@@ -8648,8 +8866,360 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                 </widget>
                 <widget class="QWidget" name="tab">
                  <attribute name="title">
-                  <string>Historial de Reportes</string>
+                  <string>Reporte automatizado</string>
                  </attribute>
+                 <layout class="QVBoxLayout" name="verticalLayout_tab_hist">
+                  <property name="leftMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="topMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="rightMargin">
+                   <number>0</number>
+                  </property>
+                  <property name="bottomMargin">
+                   <number>0</number>
+                  </property>
+                  <item>
+                   <widget class="QScrollArea" name="scrollArea_hist_2">
+                    <property name="widgetResizable">
+                     <bool>true</bool>
+                    </property>
+                    <widget class="QWidget" name="scrollAreaWidgetContents_hist_2">
+                     <property name="geometry">
+                      <rect>
+                       <x>0</x>
+                       <y>0</y>
+                       <width>238</width>
+                       <height>682</height>
+                      </rect>
+                     </property>
+                     <layout class="QVBoxLayout" name="verticalLayout_hist_scroll">
+                      <item>
+                       <widget class="QFrame" name="frame_formularioPDF_2">
+                        <property name="frameShape">
+                         <enum>QFrame::StyledPanel</enum>
+                        </property>
+                        <property name="frameShadow">
+                         <enum>QFrame::Raised</enum>
+                        </property>
+                        <layout class="QVBoxLayout" name="verticalLayout_80">
+                         <item>
+                          <layout class="QGridLayout" name="gridLayout_8">
+                           <item row="0" column="0">
+                            <widget class="QLabel" name="label_41">
+                             <property name="text">
+                              <string>Encabezado:</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="0" column="1" colspan="2">
+                            <widget class="QLineEdit" name="input_encabezado_2">
+                             <property name="text">
+                              <string>Reporte Mensual</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="1" column="1">
+                            <widget class="QLineEdit" name="input_imagen_2"/>
+                           </item>
+                           <item row="1" column="0">
+                            <widget class="QLabel" name="label_2">
+                             <property name="text">
+                              <string>Logo:</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="1" column="2">
+                            <widget class="QPushButton" name="btn_imagen_reportegeneral_2">
+                             <property name="toolTip">
+                              <string>Cargar Imagen</string>
+                             </property>
+                             <property name="text">
+                              <string/>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="3" column="1" colspan="2">
+                            <widget class="QLineEdit" name="input_pie_pagina_2">
+                             <property name="text">
+                              <string>Unidad Minera R</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="2" column="1" colspan="2">
+                            <widget class="QLabel" name="lb_logo_hist_2">
+                             <property name="minimumSize">
+                              <size>
+                               <width>100</width>
+                               <height>50</height>
+                              </size>
+                             </property>
+                             <property name="maximumSize">
+                              <size>
+                               <width>100</width>
+                               <height>50</height>
+                              </size>
+                             </property>
+                             <property name="styleSheet">
+                              <string notr="true">QLabel { border: 1px solid silver; padding: 5px; }</string>
+                             </property>
+                             <property name="text">
+                              <string/>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="3" column="0">
+                            <widget class="QLabel" name="label_40">
+                             <property name="text">
+                              <string>Pie de página:</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="4" column="1" colspan="2">
+                            <widget class="QLineEdit" name="input_titulo_2">
+                             <property name="text">
+                              <string>INFORME MENSUAL DE INSTRUMENTACIÓN GEOTÉCNICA</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="4" column="0">
+                            <widget class="QLabel" name="label_39">
+                             <property name="text">
+                              <string>Título documento:</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="5" column="0">
+                            <widget class="QLabel" name="label_48">
+                             <property name="text">
+                              <string>Descripción:</string>
+                             </property>
+                            </widget>
+                           </item>
+                           <item row="5" column="1" colspan="2">
+                            <widget class="QTextEdit" name="input_descripcion_2">
+                             <property name="minimumSize">
+                              <size>
+                               <width>0</width>
+                               <height>70</height>
+                              </size>
+                             </property>
+                             <property name="maximumSize">
+                              <size>
+                               <width>16777215</width>
+                               <height>90</height>
+                              </size>
+                             </property>
+                             <property name="styleSheet">
+                              <string notr="true">QTextEdit {
+    background-color: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+}</string>
+                             </property>
+                             <property name="plainText">
+                              <string>La Unidad Minera R gestionó la realización del informe mensual del componente ...</string>
+                             </property>
+                            </widget>
+                           </item>
+                          </layout>
+                         </item>
+                         <item>
+                          <widget class="QLabel" name="label_3">
+                           <property name="font">
+                            <font>
+                             <weight>75</weight>
+                             <bold>true</bold>
+                            </font>
+                           </property>
+                           <property name="text">
+                            <string>Configuración de Equipos:</string>
+                           </property>
+                          </widget>
+                         </item>
+                         <item>
+                          <widget class="QTabWidget" name="tabWidget_equipos_hist_2">
+                           <property name="currentIndex">
+                            <number>0</number>
+                           </property>
+                           <widget class="QWidget" name="tab_tablas_resumen_hist_2">
+                            <attribute name="title">
+                             <string>Tablas resumen</string>
+                            </attribute>
+                            <layout class="QVBoxLayout" name="verticalLayout_tablas_hist_2">
+                             <item>
+                              <layout class="QGridLayout" name="gridLayout_tablas_hist_2">
+                               <item row="0" column="0">
+                                <widget class="QLabel" name="label_instrumento_tablas_hist_2">
+                                 <property name="text">
+                                  <string>Instrumento:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="0" column="1">
+                                <widget class="QComboBox" name="combo_instrumento_tablas_hist_2"/>
+                               </item>
+                               <item row="1" column="0">
+                                <widget class="QLabel" name="label_calculo_tablas_hist_2">
+                                 <property name="text">
+                                  <string>Tipo de cálculo:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="1" column="1">
+                                <widget class="QComboBox" name="combo_calculo_tablas_hist_2"/>
+                               </item>
+                               <item row="2" column="0">
+                                <widget class="QLabel" name="label_unidad_tablas_hist_2">
+                                 <property name="text">
+                                  <string>Unidades:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="2" column="1">
+                                <widget class="QComboBox" name="combo_unidades_tablas_hist_2"/>
+                               </item>
+                               <item row="3" column="0">
+                                <widget class="QLabel" name="label_rango_tablas_hist_2">
+                                 <property name="text">
+                                  <string>Rango (días):</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="3" column="1">
+                                <widget class="QSpinBox" name="spin_rango_tablas_hist_2">
+                                 <property name="minimum">
+                                  <number>0</number>
+                                 </property>
+                                 <property name="maximum">
+                                  <number>10000</number>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="4" column="0" colspan="2">
+                                <widget class="QPushButton" name="btn_aplicar_todos_tablas_hist_2">
+                                 <property name="toolTip">
+                                  <string>Aplicar a todos los equipos marcados</string>
+                                 </property>
+                                 <property name="text">
+                                  <string>Aplicar a marcados</string>
+                                 </property>
+                                </widget>
+                               </item>
+                              </layout>
+                             </item>
+                             <item>
+                              <widget class="QTableWidget" name="table_tablas_resumen_hist_2">
+                               <property name="minimumSize">
+                                <size>
+                                 <width>0</width>
+                                 <height>200</height>
+                                </size>
+                               </property>
+                              </widget>
+                             </item>
+                            </layout>
+                           </widget>
+                           <widget class="QWidget" name="tab_anexos_graficas_hist_2">
+                            <attribute name="title">
+                             <string>Anexos (gráficas)</string>
+                            </attribute>
+                            <layout class="QVBoxLayout" name="verticalLayout_anexos_hist_2">
+                             <item>
+                              <layout class="QGridLayout" name="gridLayout_anexos_hist_2">
+                               <item row="0" column="0">
+                                <widget class="QLabel" name="label_instrumento_anexos_hist_2">
+                                 <property name="text">
+                                  <string>Instrumento:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="0" column="1">
+                                <widget class="QComboBox" name="combo_instrumento_anexos_hist_2"/>
+                               </item>
+                               <item row="1" column="0">
+                                <widget class="QLabel" name="label_calculo_anexos_hist_2">
+                                 <property name="text">
+                                  <string>Tipo de cálculo:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="1" column="1">
+                                <widget class="QComboBox" name="combo_calculo_anexos_hist_2"/>
+                               </item>
+                               <item row="2" column="0">
+                                <widget class="QLabel" name="label_unidad_anexos_hist_2">
+                                 <property name="text">
+                                  <string>Unidades:</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="2" column="1">
+                                <widget class="QComboBox" name="combo_unidades_anexos_hist_2"/>
+                               </item>
+                               <item row="3" column="0">
+                                <widget class="QLabel" name="label_rango_anexos_hist_2">
+                                 <property name="text">
+                                  <string>Rango (días):</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="3" column="1">
+                                <widget class="QSpinBox" name="spin_rango_anexos_hist_2">
+                                 <property name="minimum">
+                                  <number>0</number>
+                                 </property>
+                                 <property name="maximum">
+                                  <number>10000</number>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="4" column="0">
+                                <widget class="QPushButton" name="btn_ejes_anexos_hist_2">
+                                 <property name="toolTip">
+                                  <string>Configurar Ejes</string>
+                                 </property>
+                                 <property name="text">
+                                  <string>Ejes</string>
+                                 </property>
+                                </widget>
+                               </item>
+                               <item row="4" column="1">
+                                <widget class="QPushButton" name="btn_aplicar_todos_anexos_hist_2">
+                                 <property name="toolTip">
+                                  <string>Aplicar a todas las gráficas marcadas</string>
+                                 </property>
+                                 <property name="text">
+                                  <string>Aplicar a marcadas</string>
+                                 </property>
+                                </widget>
+                               </item>
+                              </layout>
+                             </item>
+                             <item>
+                              <widget class="QTableWidget" name="table_anexos_graficas_hist_2">
+                               <property name="minimumSize">
+                                <size>
+                                 <width>0</width>
+                                 <height>200</height>
+                                </size>
+                               </property>
+                              </widget>
+                             </item>
+                            </layout>
+                           </widget>
+                          </widget>
+                         </item>
+                        </layout>
+                       </widget>
+                      </item>
+                     </layout>
+                    </widget>
+                   </widget>
+                  </item>
+                 </layout>
                 </widget>
                </widget>
               </item>
@@ -8693,7 +9263,7 @@ El reporte mensual elaborado por la Jefatura de Geotecnia esta alineado a la RES
                      <rect>
                       <x>0</x>
                       <y>0</y>
-                      <width>148</width>
+                      <width>182</width>
                       <height>28</height>
                      </rect>
                     </property>
@@ -9459,6 +10029,8 @@ QToolButton:pressed {
       <addaction name="action_umbral_personalizado_acelerografos"/>
       <addaction name="separator"/>
       <addaction name="action_umbral_personalizado_tdr"/>
+      <addaction name="separator"/>
+      <addaction name="actionTiltmeter_2"/>
      </widget>
      <widget class="QMenu" name="menuGenerales">
       <property name="title">
@@ -9477,6 +10049,8 @@ QToolButton:pressed {
       <addaction name="action_umbral_general_acelerografos"/>
       <addaction name="separator"/>
       <addaction name="action_umbral_general_TDR"/>
+      <addaction name="separator"/>
+      <addaction name="actionTiltmeter"/>
      </widget>
      <addaction name="menuGenerales"/>
      <addaction name="separator"/>
@@ -9530,9 +10104,12 @@ QToolButton:pressed {
     <addaction name="separator"/>
     <addaction name="action_nueva_voladura"/>
     <addaction name="separator"/>
+    <addaction name="actionNuevo_Tiltmeter"/>
+    <addaction name="separator"/>
     <addaction name="action_equipo_general"/>
     <addaction name="separator"/>
     <addaction name="action_importar_dxf_las"/>
+    <addaction name="separator"/>
    </widget>
    <widget class="QMenu" name="menuCargar_Datos">
     <property name="title">
@@ -9612,6 +10189,14 @@ QToolButton:pressed {
      <addaction name="separator"/>
      <addaction name="actionCargar_Formato"/>
     </widget>
+    <widget class="QMenu" name="menuTiltmeter">
+     <property name="title">
+      <string>Tiltmeter</string>
+     </property>
+     <addaction name="actionCargar_desde_Tabla"/>
+     <addaction name="separator"/>
+     <addaction name="actionCargar_Formato_2"/>
+    </widget>
     <addaction name="menuPrismas"/>
     <addaction name="separator"/>
     <addaction name="action_cargar_inclinometros"/>
@@ -9629,6 +10214,9 @@ QToolButton:pressed {
     <addaction name="menuCotasTerreno"/>
     <addaction name="separator"/>
     <addaction name="menuVoladura"/>
+    <addaction name="separator"/>
+    <addaction name="menuTiltmeter"/>
+    <addaction name="separator"/>
    </widget>
    <addaction name="menuArchivo"/>
    <addaction name="menuIntrumentacion"/>
@@ -10094,6 +10682,31 @@ QToolButton:pressed {
   <action name="action_cargar_desde_Tabla">
    <property name="text">
     <string>Cargar desde Tabla</string>
+   </property>
+  </action>
+  <action name="actionNuevo_Tiltmeter">
+   <property name="text">
+    <string>Nuevo Tiltmeter</string>
+   </property>
+  </action>
+  <action name="actionCargar_Formato_2">
+   <property name="text">
+    <string>Cargar Formato</string>
+   </property>
+  </action>
+  <action name="actionCargar_desde_Tabla">
+   <property name="text">
+    <string>Cargar desde Tabla</string>
+   </property>
+  </action>
+  <action name="actionTiltmeter">
+   <property name="text">
+    <string>Tiltmeter</string>
+   </property>
+  </action>
+  <action name="actionTiltmeter_2">
+   <property name="text">
+    <string>Tiltmeter</string>
    </property>
   </action>
  </widget>

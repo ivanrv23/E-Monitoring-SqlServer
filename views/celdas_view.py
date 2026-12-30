@@ -1,4 +1,6 @@
 import threading
+import pandas as pd
+from utils.shared.mapaCalorCeldas import graficar_mapa_calor
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QWidget, QLabel, QSpinBox, QComboBox, QTreeWidget, QPushButton, QLineEdit)
 from utils.shared.graficaDesplazamientoVelocidad import procesar_grafica_piezometros
@@ -19,6 +21,7 @@ from utils.shared.graficarUmbrales import GraficarUmbrales
 from utils.generic.graficarumbralespersonalizados import graficarUmbralesPersonalizado
 from controllers.PluviometroController import PluviometroController
 from controllers.VoladuraController import VoladuraController
+from models.CeldaModel import CeldaModel
 
 class CeldasView:
     main = None
@@ -102,6 +105,7 @@ class CeldasView:
                 'AA': 'Asentamiento Acumulado',
                 'AF': 'Frecuencia',
                 'AT': 'Temperatura',
+                'MC': 'Mapa de Calor',
             }
             combograficoceldas = main.findChild(QComboBox, "cb_tipo_graficas_celdas")
             for key, value in lista_graficos_celdas.items():
@@ -171,6 +175,8 @@ class CeldasView:
             
     @staticmethod
     def graficarUmbralesCeldas():
+        if CeldasView.main.findChild(QComboBox, "cb_tipo_graficas_celdas").currentData() == 'MC':
+            return
         widget_grafico = CeldasView.main.findChild(QWidget, "widget_celdas_asentamiento")
 
         # Toggle real
@@ -386,6 +392,20 @@ class CeldasView:
             if len(celdasmarcadas) > 0:
                 config = SoftwareConfiguracion.obtenerDataSoftware()
                 filtrado = config[16]
+                if tipografica == 'MC':
+                    ids = [celda[1] for _, celda in celdasmarcadas if celda[1]]
+                    if not ids:
+                        CeldasView.limpiarGraficaCeldas()
+                        return
+                    ini = fin = None
+                    if filtrado != 0:
+                        ini = pd.to_datetime(CeldasView.fechainicial).date()
+                        fin = pd.to_datetime(CeldasView.fechafinal).date()
+                    filas, fin = CeldaModel.mdlObtenerLecturasMapaCalor(f"celda_detalle{CeldasView.idproyecto}", ids, fin)
+                    widget = CeldasView.main.findChild(QWidget, "widget_celdas_asentamiento")
+                    if not graficar_mapa_calor(widget, filas, ids, fin, ini):
+                        mostrar_mensaje("Mapa de calor", "No hay lecturas para las celdas marcadas.", "advertencia")
+                    return
                 if tipografica == 'VI':
                     if tipovelocidad == 'Por Mes':
                         datos = CeldaController.ctrlCalcularVelocidadMes(CeldasView.idproyecto, celdasmarcadas, CeldasView.fechainicial, CeldasView.fechafinal, filtrado)
@@ -611,6 +631,8 @@ class CeldasView:
                     ReporteImage.modalImagenReporte(widget_grafico, "Celdas", tipografico, titulografica, CeldasView.idproyecto, tipoequipo)
     
     def mostrarModalLimpiezaRuido(treeWidget):
+        if CeldasView.main.findChild(QComboBox, "cb_tipo_graficas_celdas").currentData() == 'MC':
+            return
         lista = EquiposCeldas.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             celdasmarcadas, cotasmarcadas = CeldasView.obtenerListaCeldasMarcadas(lista, "Celdas de Asentamiento")
@@ -681,6 +703,8 @@ class CeldasView:
                                 CeldasView._repintarUmbrales(lista)      # <-- nuevo
 
     def mostrarModalTendencia(treeWidget):
+        if CeldasView.main.findChild(QComboBox, "cb_tipo_graficas_celdas").currentData() == 'MC':
+            return
         lista = EquiposCeldas.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             celdasmarcadas, cotasmarcadas = CeldasView.obtenerListaCeldasMarcadas(lista, "Celdas de Asentamiento")
@@ -724,6 +748,8 @@ class CeldasView:
                         if CeldasView.umbral_activo_celdas:          # <-- nuevo
                             CeldasView._repintarUmbrales(lista)      # <-- nuevo
     def mostrarModalConfiguracionEjes(treeWidget):
+        if CeldasView.main.findChild(QComboBox, "cb_tipo_graficas_celdas").currentData() == 'MC':
+            return
         lista = EquiposCeldas.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             celdasmarcadas, cotasmarcadas = CeldasView.obtenerListaCeldasMarcadas(lista, "Celdas de Asentamiento")
@@ -808,6 +834,8 @@ class CeldasView:
             buscador_arbol.blockSignals(False)
     
     def iniciarAsistenteVozCeldas(treeWidget, botonvoz):
+        if CeldasView.main.findChild(QComboBox, "cb_tipo_graficas_celdas").currentData() == 'MC':
+            return
         lista = EquiposCeldas.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             celdasmarcadas, cotasmarcadas = CeldasView.obtenerListaCeldasMarcadas(lista, "Celdas de Asentamiento")

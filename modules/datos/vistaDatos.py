@@ -5,6 +5,7 @@ from utils.common.metodosGenerales import MetodosGenerales
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from controllers.DatosController import DatosController
 from controllers.VoladuraController import VoladuraController
+from models.TiltmeterModel import TiltmeterModel
 
 # Clase CustomTableModel
 class CustomTableModel(QAbstractTableModel):
@@ -31,7 +32,7 @@ class CustomTableModel(QAbstractTableModel):
             'desplazamiento', 'impedancia', 'precipitación', 'stick up',
             'face a+', 'face a-', 'face b+', 'face b-', 'di3d', 'da3d',
             'vi3d', 'va3d', 'fundación', 'superficie', 'instalación', 'fondo',
-            'eje e-o', 'eje n-s', 'eje v'
+            'eje e-o', 'eje n-s', 'eje v', 'inclinación'
         ]
         
         for idx, header in enumerate(headers):
@@ -154,6 +155,13 @@ class VistaDatos:
             return VistaDatos.datos_tabla_equipos_adicionales(proyecto_id, idzona, equipos, decimales)
         elif tipo == 'Voladuras':
             return VistaDatos.datos_tabla_voladuras(proyecto_id, idzona, equipos, decimales)
+        elif tipo == 'Tiltmeter':
+            filas = TiltmeterModel.mdlDataTabla(proyecto_id, [e[2] for e in equipos])
+            if filas:
+                headers = ["", "Tiltmeter", "Fecha Hora", "Inclinación X (°)",
+                           "Inclinación Y (°)", "Temperatura (°C)", "Estado", ""]
+                return {'headers': headers, 'data': filas, 'columnacolor': 6,
+                        'hidden': [0, 7], 'decimales': decimales}
         return None
 
     def construirTablaEquipo(main, tabla, tipo, resultado):

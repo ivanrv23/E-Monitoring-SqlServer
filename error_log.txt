@@ -1,0 +1,33 @@
+[Sync] Worker iniciado en host: DESKTOP-7J4R983 | Pool: 6 hilos
+[Sync] Forzado inmediato: 0 conexión(es) marcadas a las 17:24:32
+Error al obtener fechas max piezo manual: ('42S02', "[42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Invalid object name 'piezometromanual_detalle1006'. (208) (SQLExecDirectW)")
+Error al obtener casagrande: ('42S02', "[42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Invalid object name 'piezometromanual_detalle1006'. (208) (SQLExecDirectW); [42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Statement(s) could not be prepared. (8180)")
+Error al obtener casagrande: ('42S02', "[42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Invalid object name 'piezometromanual_detalle1006'. (208) (SQLExecDirectW); [42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Statement(s) could not be prepared. (8180)")
+1. consultando Tiltmeter [('TLM01', '4487', '3')]
+2. resultado None
+Error al obtener casagrande: ('42S02', "[42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Invalid object name 'piezometromanual_detalle1006'. (208) (SQLExecDirectW); [42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Statement(s) could not be prepared. (8180)")
+Error al obtener casagrande: ('42S02', "[42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Invalid object name 'piezometromanual_detalle1006'. (208) (SQLExecDirectW); [42S02] [Microsoft][ODBC Driver 17 for SQL Server][SQL Server]Statement(s) could not be prepared. (8180)")
+1. consultando Tiltmeter [('TLM01', '4488', '4')]
+2. resultado {'headers': ['', 'Tiltmeter', 'Fecha Hora', 'Inclinación X (°)', 'Inclinación Y (°)', 'Temperatura (°C)', 'Estado', ''], 'data': [('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 5, 0, 0), Decimal('0.125000'), Decimal('-0.042000'), Decimal('18.500'), 2), ('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 6, 0, 0), Decimal('0.126000'), Decimal('0.043000'), Decimal('19.500'), 3), ('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 7, 0, 0), Decimal('0.127000'), Decimal('0.044000'), Decimal('22.000'), 4), ('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 8, 0, 0), Decimal('0.128000'), Decimal('0.045000'), Decimal('22.500'), 5), ('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 9, 0, 0), Decimal('0.129000'), Decimal('0.046000'), Decimal('23.000'), 6), ('TILTMETER', 'TLM01', datetime.datetime(2025, 12, 10, 0, 0), Decimal('0.130000'), Decimal('0.047000'), Decimal('25.000'), 7)], 'columnacolor': 6, 'hidden': [0, 7], 'decimales': 5}
+Windows fatal exception: access violation
+
+Thread 0x0000473c (most recent call first):
+  File "C:\Users\mvara\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 331 in wait
+  File "C:\Users\mvara\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 629 in wait
+  File "c:\laragon\www\E-Monitoring-SqlServer\services\sync\conexion_worker.py", line 315 in run
+
+Thread 0x00001504 (most recent call first):
+  File "c:\laragon\www\E-Monitoring-SqlServer\services\exportar\exportarDatos.py", line 177 in loop
+  File "C:\Users\mvara\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 982 in run
+  File "C:\Users\mvara\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 1045 in _bootstrap_inner
+  File "C:\Users\mvara\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 1002 in _bootstrap
+
+Current thread 0x00003648 (most recent call first):
+  File "c:\laragon\www\E-Monitoring-SqlServer\modules\datos\vistaDatos.py", line 333 in llenarTabla
+  File "c:\laragon\www\E-Monitoring-SqlServer\modules\datos\vistaDatos.py", line 170 in construirTablaEquipo
+  File "c:\laragon\www\E-Monitoring-SqlServer\views\datos_view.py", line 178 in on_thread_complete
+  File "c:\laragon\www\E-Monitoring-SqlServer\views\datos_view.py", line 194 in obtenerEquiposMarcados
+  File "c:\laragon\www\E-Monitoring-SqlServer\modules\datos\equiposDatos.py", line 76 in validarMarcadoCheckbox
+  File "c:\laragon\www\E-Monitoring-SqlServer\views\datos_view.py", line 89 in checkProyectoActualDatos
+  File "c:\laragon\www\E-Monitoring-SqlServer\E-Monitoring.py", line 157 in run
+  File "c:\laragon\www\E-Monitoring-SqlServer\E-Monitoring.py", line 199 in <module>

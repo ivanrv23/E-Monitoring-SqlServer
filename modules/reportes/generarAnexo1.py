@@ -1233,12 +1233,21 @@ class ReporteAnexo1:
         componentes = ReporteController.ctrlObtenerComponentes(proyectoid)
         ReporteAnexo1.doc = ReporteAnexo1.crear_documento()
         ReporteAnexo1.configurar_fuente(ReporteAnexo1.doc)
-        datos_generales=EmpresaController.ctrlObtenerDatosConfiguracionEmpresa()
-        ReporteAnexo1.agregar_caratula(ReporteAnexo1.doc, datos_generales[5], respuesta, mes_anio)
+
+        datos_generales = EmpresaController.ctrlObtenerDatosConfiguracionEmpresa()
+        logotipo = datos_generales[5] if datos_generales else None
+        unidad_minera = datos_generales[1] if datos_generales else ""
+        if not datos_generales:
+            from utils.common.alertas import mostrar_mensaje
+            mostrar_mensaje("Reporte",
+                            "Falta la configuración de la empresa. El reporte saldrá sin logo ni encabezado.",
+                            "advertencia")
+
+        ReporteAnexo1.agregar_caratula(ReporteAnexo1.doc, logotipo, respuesta, mes_anio)
         ReporteAnexo1.agregar_encabezado(ReporteAnexo1.doc, datos_generales)
         ReporteAnexo1.agregar_pie_pagina(ReporteAnexo1.doc)
         responsable = EmpresaController.ctrlObtenerDatosConfiguracionResponsable(proyectoid)
-        ReporteAnexo1.agregar_contenido_memorandum(ReporteAnexo1.doc, respuesta, responsable, datos_generales[1], dia_mes_anio)
+        ReporteAnexo1.agregar_contenido_memorandum(ReporteAnexo1.doc, respuesta, responsable, unidad_minera, dia_mes_anio)
         ReporteAnexo1.agregar_tercera_pagina(ReporteAnexo1.doc, respuesta, mes_anio)
         ReporteAnexo1.agregar_indice_con_marcador(ReporteAnexo1.doc)
         ReporteAnexo1.agregar_contenido_quinta_pagina(ReporteAnexo1.doc, respuesta)

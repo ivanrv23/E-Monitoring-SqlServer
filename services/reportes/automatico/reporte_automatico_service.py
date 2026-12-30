@@ -1,5 +1,7 @@
 import os
 import traceback
+import io
+from PIL import Image
 from datetime import datetime
 from PySide6.QtCore import QObject, QThread, Signal, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel
@@ -9,9 +11,21 @@ from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
 from services.reportes.automatico.arbol_fantasma import ArbolFantasma
 from services.reportes.automatico.proveedores import PROVEEDORES
 from services.reportes.automatico.renderizador import renderizar
-from services.reportes.automatico.constructor_pptx import construir_pptx
 from services.reportes.automatico.catalogo_graficas import MODULOS, TIPOS
+from services.reportes.automatico import historial
+from services.reportes.automatico import graficas_nuevas as tilt
 
+VISTA_REPORTE = {
+    "ACELEROGRAFOS": ("Acelerografos", "Acelerografo"),
+    "INCLINOMETROS": ("Inclinometros", "Inclinometro"),
+    "TDR": ("Sondajes", "Sondajetdr"),
+    "DESPLAZAMIENTO": ("Desplazamiento", "Prisma"),
+    "VELOCIDAD": ("Velocidad", "Prisma"),
+    "PIEZOMETROS": ("Piezometros", "Piezometro"),
+    "CELDAS": ("Celdas", "Celda"),
+    "ANALISIS": ("Analisis", "Prisma"),
+    "TILTMETER": ("Tiltmeter", "Tiltmeter"),
+}
 
 class _HiloDatos(QThread):
     progreso = Signal(int, int)
@@ -26,7 +40,12 @@ class _HiloDatos(QThread):
         for i, (p, lista) in enumerate(self.trabajos):
             self.progreso.emit(i + 1, len(self.trabajos))
             try:
-                k = PROVEEDORES[p["modulo"]][0](p, lista, self.cfg)
+                print("PEDIDO:", p)
+                print("LISTA:", lista)
+                proveedor = (tilt.proveedor if p["modulo"] == "TILTMETER"
+                             else PROVEEDORES[p["modulo"]][0])
+                k = proveedor(p, lista, self.cfg)
+                print("RESULTADO:", "con datos" if k else "vacío")
                 resultados.append((k, None if k else "sin datos en el rango"))
             except Exception as e:
                 traceback.print_exc()
@@ -35,26 +54,53 @@ class _HiloDatos(QThread):
 
 
 class ReporteAutomaticoService(QObject):
+    finalizado = Signal()          # se emite al terminar de dibujar/guardar
+    _PENDIENTES = {}               # {idproyecto: [pedidos]}  (compartido entre instancias)
+
     def __init__(self, main, idproyecto, nombreproyecto, arbol=None):
         super().__init__(main)
         self.main, self.idproyecto, self.nombreproyecto = main, idproyecto, nombreproyecto
         self.arbol = arbol or ArbolFantasma(idproyecto, nombreproyecto)
 
-    # ── 1) preparar (hilo principal) ──
-    def generar(self, pedidos):
+    # ── A) al darle "Aplicar": solo encola y avisa ──
+    def generar(self, pedidos, destino="GENERAL"):
+        if not pedidos:
+            mostrar_mensaje("Informe Automático", "No hay gráficas para agregar.", "advertencia")
+            return
+        cola = self._PENDIENTES.setdefault(self.idproyecto, [])
+        for p in pedidos:
+            p = dict(p)
+            p["destino"] = destino
+            cola.append(p)
+        nombre_destino = {"GENERAL": "Reporte General", "ANEXO1": "Anexo 1", "ANEXO2": "Anexo 2"}[destino]
+        mostrar_mensaje("Informe Automático",
+                        f"Se agregaron {len(pedidos)} gráfica(s) al {nombre_destino}.", "informacion")
+
+    @classmethod
+    def hay_pendientes(cls, idproyecto):
+        return bool(cls._PENDIENTES.get(idproyecto))
+
+    # ── B) al darle "Refrescar informe": aquí sí se dibuja ──
+    def procesar_pendientes(self):
+        pedidos = self._PENDIENTES.pop(self.idproyecto, [])
+        if not pedidos:
+            self.finalizado.emit()
+            return
         self._cfg = SoftwareConfiguracion.obtenerDataSoftware()
         self._trabajos, self._omitidos, self._slides = [], [], []
         for p in pedidos:
-            p = dict(p)
             p["id_proyecto"] = self.idproyecto
-            lista, nombre = self.arbol.lista_para(p)
+            if p["modulo"] == "TILTMETER":
+                lista, nombre = tilt.lista_para(p)
+            else:
+                lista, nombre = self.arbol.lista_para(p)
             if not lista:
                 self._omitidos.append(f"{p.get('nombre_componente', p['id_componente'])} – {p['modulo']}: sin equipos")
                 continue
             p["nombre_componente"] = nombre
             self._trabajos.append((p, lista))
         if not self._trabajos:
-            mostrar_mensaje("Informe Automático", "No hay equipos para generar el informe.", "advertencia")
+            self.finalizado.emit()
             return
 
         self._loading = LoadingView.mostrarLoading()
@@ -66,7 +112,6 @@ class ReporteAutomaticoService(QObject):
         self._loading.setWindowModality(Qt.ApplicationModal)
         self._loading.show()
 
-        # ── 2) datos (hilo de trabajo) ──
         self._hilo = _HiloDatos(self._trabajos, self._cfg)
         self._hilo.progreso.connect(lambda i, n: self._label.setText(f"Obteniendo datos {i} de {n}..."))
         self._hilo.terminado.connect(self._datos_listos)
@@ -85,15 +130,20 @@ class ReporteAutomaticoService(QObject):
         etiqueta = f"{p['nombre_componente']} – {MODULOS[p['modulo']]} {p['tipo']}"
         self._label.setText(f"Dibujando gráfica {self._i + 1} de {len(self._trabajos)}...")
         QApplication.processEvents()
-        if k is None:
+        if motivo:
             self._omitidos.append(f"{etiqueta}: {motivo}")
         else:
             try:
-                png = renderizar(p, k, self._cfg)
+                png = (tilt.renderizar(p, k) if p["modulo"] == "TILTMETER"
+                       else renderizar(p, k, self._cfg))
                 self._slides.append({
                     "png": png,
-                    "encabezado": f"{p['nombre_componente']}  ·  {TIPOS[p['modulo']][p['tipo']]}",
-                    "periodo": f"{k['fi'][:10]} a {k['ff'][:10]}",
+                    "modulo": p["modulo"], "tipo": p["tipo"],
+                    "id_componente": str(p["id_componente"]).partition("|")[0],
+                    "titulo": f"{TIPOS[p['modulo']][p['tipo']]} - {p['nombre_componente']}",
+                    "periodo": f"{k['fi'][:10]} a {k['ff'][:10]}" if k.get("fi") and k.get("ff") else "",
+                    "etiqueta": f"{MODULOS[p['modulo']]} · {TIPOS[p['modulo']][p['tipo']]} · {p['nombre_componente']}",
+                    "destino": p["destino"],
                 })
             except Exception as e:
                 traceback.print_exc()
@@ -101,33 +151,43 @@ class ReporteAutomaticoService(QObject):
         self._i += 1
         QTimer.singleShot(0, self._siguiente)
 
-    # ── 4) PPTX + diálogo de guardado ──
+    # ── 4) guardar las gráficas dentro del informe de la aplicación ──
     def _finalizar(self):
-        self._label.setText("Armando presentación...")
-        QApplication.processEvents()
-        try:
-            if not self._slides:
-                self._loading.close()
-                mostrar_mensaje("Informe Automático",
-                                "No se generó ninguna gráfica.\n" + "\n".join(self._omitidos), "advertencia")
-                return
-            prs = construir_pptx(self._slides, self.nombreproyecto)
-        finally:
-            self._loading.close()
+        self._loading.close()
+        from controllers.ReporteController import ReporteController
+        from utils.common.metodosGenerales import MetodosGenerales
+        for s in self._slides:
+            try:
+                with Image.open(io.BytesIO(s["png"])) as imagen:
+                    recortada = MetodosGenerales.recortarImagenEspacioBlanco(imagen)
+                    blob = MetodosGenerales.convertir_imagen_a_blob_buffer(recortada)
+                try:
+                    idcomp = int(s["id_componente"])
+                except ValueError:
+                    idcomp = s["id_componente"]
+                vista, tipoequipo = VISTA_REPORTE[s["modulo"]]
+                data = {
+                    "id_componente": idcomp,
+                    "vista_reporte": vista,
+                    "tipo_grafico": s["tipo"],
+                    "imagen_grafica": blob,
+                    "titulo_grafica": s["titulo"],
+                    "descripcion_grafica": f"Período: {s['periodo'] or 'no especificado'}",
+                    "tipo_reporte": s["destino"],
+                    "tipo_equipo": tipoequipo,
+                    "origen": "auto",
+                }
+                resultado = ReporteController.ctrlGuardarImagenReporte(data)
+                print("GUARDADO:", resultado, {c: v for c, v in data.items() if c != "imagen_grafica"})
+                if resultado is False:
+                    self._omitidos.append(f"{s['titulo']}: no se pudo guardar en el informe")
+                else:
+                    historial.guardar(self.idproyecto, s["etiqueta"], s["png"])
+            except Exception as e:
+                traceback.print_exc()
+                self._omitidos.append(f"{s['titulo']}: error al guardar ({e})")
 
-        sugerido = f"Informe_{self.nombreproyecto}_{datetime.now():%Y%m%d}.pptx".replace(" ", "_")
-        carpeta = os.path.join(os.path.expanduser("~"), "Documents", sugerido)
-        ruta, _ = QFileDialog.getSaveFileName(None, "Guardar informe", carpeta, "Presentación de PowerPoint (*.pptx)")
-        if not ruta:
-            return
-        if not ruta.lower().endswith(".pptx"):
-            ruta += ".pptx"
-        try:
-            prs.save(ruta)
-        except PermissionError:
-            mostrar_mensaje("Error", "No se pudo guardar: el archivo está abierto en otro programa.", "error")
-            return
-        msg = f"Informe guardado en:\n{ruta}"
         if self._omitidos:
-            msg += "\n\nOmitidos:\n- " + "\n- ".join(self._omitidos)
-        mostrar_mensaje("Informe Generado", msg, "informacion")
+            mostrar_mensaje("Informe Automático",
+                            "Omitidos:\n- " + "\n- ".join(self._omitidos), "advertencia")
+        self.finalizado.emit()

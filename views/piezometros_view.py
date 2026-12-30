@@ -20,8 +20,7 @@ from utils.shared.graficarUmbrales import GraficarUmbrales
 from utils.common.alertas import mostrar_mensaje
 from utils.generic.graficarumbralespersonalizados import graficarUmbralesPersonalizado
 from datetime import datetime
-import matplotlib.dates as mdates
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from utils.shared.panel_post_evento import mostrar_en_widget, quitar_panel, elegir_grafico, accion
 from controllers.VoladuraController import VoladuraController
 
 class PiezometrosView:
@@ -113,6 +112,7 @@ class PiezometrosView:
                 'PB': 'Presión Barométrica',
                 'FP': 'Frecuencia',
                 'TP': 'Temperatura',
+                'VPE': 'Variación de nivel',
             }
             combo_tipografico = main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
             for key, value in lista_graficos_inclinometros.items():
@@ -135,7 +135,25 @@ class PiezometrosView:
             btnReporteGeneral = main.findChild(QPushButton, "btn_imagen_piezometros")
             btnReporteGeneral.clicked.connect(lambda: PiezometrosView.mostrarDialogoReportePiezometros(tree_actual_piezometros, widget_grafico, combo_tipografico, "General"))
             PiezometrosView.estadoPagina = False
-    
+
+    @staticmethod
+    def mostrarPostEvento(lista):
+        v = PiezometrosView
+        widget = v.main.findChild(QWidget, "widget_piezometros")
+        grupos = []
+        for tipo, es_cuerda, ini, fin in (
+                ("Piezómetros Cuerda Vibrante", True, v.cuerdafechainicial, v.cuerdafechafinal),
+                ("Piezómetros Casagrande", False, v.manualfechainicial, v.manualfechafinal)):
+            marcados, _ = v.obtenerListaPiezometrosMarcados(lista, tipo)
+            por_region = {}
+            for region, piezo in marcados:
+                por_region.setdefault(region, []).append((region, piezo))
+            grupos += [(r, m, es_cuerda, ini, fin) for r, m in por_region.items()]
+        if grupos:
+            mostrar_en_widget(widget, v.idproyecto, v.nameproyecto, grupos)
+        else:
+            v.limpiarGraficaPiezometros()
+
     @staticmethod
     def graficarUmbralesPersonalizado():
         if not PiezometrosView.idproyecto:
@@ -165,6 +183,8 @@ class PiezometrosView:
             
     @staticmethod
     def graficarUmbralesPiezometros():
+        if PiezometrosView._accionPostEvento("umbral"):
+            return
         widget_grafico = PiezometrosView.main.findChild(QWidget, "widget_piezometros")
 
         # Toggle real: si había algo pintado, este clic lo quita y no hace nada más
@@ -285,29 +305,15 @@ class PiezometrosView:
             PiezometrosView.umbral_activo_piezometros = True
 
     @staticmethod
-    def _actualizarComboMedida():
-        """Bloquea la unidad de medida cuando el gráfico es Presión de Poros (MPa)."""
-        combo_medidas = PiezometrosView.main.findChild(QComboBox, "combo_medida_piezometros")
-        combo_tipo = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
-        if combo_medidas is None or combo_tipo is None:
-            return
-
-        if combo_tipo.currentData() == 'PP':
-            if combo_medidas.isEnabled():
-                # Guardar la selección del usuario para restaurarla después
-                PiezometrosView.indice_medida_previo = combo_medidas.currentIndex()
-                idx_metros = combo_medidas.findData(1)
-                combo_medidas.setCurrentIndex(idx_metros if idx_metros >= 0 else 0)
-                combo_medidas.setEnabled(False)
-                combo_medidas.setToolTip("No aplica para Presión de Poros (MPa)")
-        else:
-            if not combo_medidas.isEnabled():
-                combo_medidas.setEnabled(True)
-                combo_medidas.setToolTip("")
-                if PiezometrosView.indice_medida_previo is not None:
-                    combo_medidas.setCurrentIndex(PiezometrosView.indice_medida_previo)
-                PiezometrosView.indice_medida_previo = None
-
+    def _accionPostEvento(nombre):
+        """Si está activa la gráfica post evento, el botón actúa sobre ella."""
+        main = PiezometrosView.main
+        combo = main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
+        if combo.currentData() != 'VPE':
+            return False
+        accion(main.findChild(QWidget, "widget_piezometros"), nombre)
+        return True
+    
     def _calcularUnimedidaUmbral(tipo):
         combo_medidas = PiezometrosView.main.findChild(QComboBox, "combo_medida_piezometros")
         unidad = combo_medidas.currentData()
@@ -404,7 +410,12 @@ class PiezometrosView:
         return False
 
     def obtenerMostrarEquiposMarcados(tree_actual):
+        quitar_panel(PiezometrosView.main.findChild(QWidget, "widget_piezometros"))
         lista = EquiposPiezometros.obtener_todos_elementos_marcados(tree_actual)
+        tipo_combo = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
+        if lista and tipo_combo.currentData() == 'VPE':
+            PiezometrosView.mostrarPostEvento(lista)
+            return
         if lista:
             tipo_grafico = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
             tipografico = tipo_grafico.currentData()
@@ -699,6 +710,7 @@ class PiezometrosView:
     def limpiarGraficaPiezometros():
         widget_piezometros = PiezometrosView.main.findChild(QWidget, "widget_piezometros")
         limpiar_widget(widget_piezometros)
+        quitar_panel(widget_piezometros)
         PiezometrosView.umbral_activo_piezometros = False
         PiezometrosView.umbral_modo = None
         PiezometrosView.umbral_general_componente = None
@@ -706,6 +718,15 @@ class PiezometrosView:
         PiezometrosView.tendencia_activa = None
     
     def mostrarDialogoReportePiezometros(treeWidget, widget_grafico, combo_tipo_grafico, tiporeporte):
+        if combo_tipo_grafico.currentData() == 'VPE':
+            grafico = elegir_grafico(widget_grafico) if PiezometrosView.idproyecto else None
+            if grafico:
+                nombre, tipoequipo, caja = grafico
+                destino = GraficaReporte.mostrarDialogoImagenVisor if tiporeporte == "General" \
+                    else ReporteImage.modalImagenReporte
+                destino(caja, "Piezometros", "VPE", f"Variación de nivel - {nombre}",
+                        PiezometrosView.idproyecto, tipoequipo)
+            return
         if PiezometrosView.idproyecto:
             lista = EquiposPiezometros.obtener_todos_elementos_marcados(treeWidget)
             if lista:
@@ -733,6 +754,8 @@ class PiezometrosView:
                         ReporteImage.modalImagenReporte(widget_grafico, "Piezometros", tipografico, titulografica, PiezometrosView.idproyecto, tipoequipo)
     
     def mostrarModalLimpiezaRuido(treeWidget):
+        if PiezometrosView._accionPostEvento("limpieza"):
+            return
         lista = EquiposPiezometros.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             piezometrosmarcados, tipopiezo = None, None
@@ -748,6 +771,8 @@ class PiezometrosView:
                 if estado:
                     tipo_grafico = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
                     tipografico = tipo_grafico.currentData()
+                    if tipografico == 'VPE':
+                        tipografico = 'NF'
                     if tipografico == "NF":
                         indexcuerda = 8
                         indexmanual = 5
@@ -801,6 +826,8 @@ class PiezometrosView:
                             PiezometrosView._repintarUmbrales(lista)
 
     def mostrarModalTendencia(treeWidget):
+        if PiezometrosView._accionPostEvento("tendencia"):
+            return
         lista = EquiposPiezometros.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             piezometrosmarcados, tipopiezo = None, None
@@ -835,6 +862,8 @@ class PiezometrosView:
                             PiezometrosView._repintarUmbrales(lista)
     
     def mostrarModalConfiguracionEjes(treeWidget):
+        if PiezometrosView._accionPostEvento("ejes"):
+            return
         lista = EquiposPiezometros.obtener_todos_elementos_marcados(treeWidget)
         if lista:
             piezometrosmarcados, tipopiezo = None, None
@@ -916,6 +945,27 @@ class PiezometrosView:
             if len(piezocuerdasmarcados) > 0 or len(piezomanualesmarcados) > 0:
                 tipo_grafico = PiezometrosView.main.findChild(QComboBox, "cb_tipo_graficas_piezometros")
                 tipografico = tipo_grafico.currentData()
+                if tipografico == 'VPE':
+                    tipografico = 'NF'
                 botonvoz.setEnabled(False)
                 hilo_asistente = threading.Thread(target=AsistenteVoz.analizarPiezometros, args=(PiezometrosView.idproyecto, piezocuerdasmarcados, piezomanualesmarcados, PiezometrosView.cuerdafechainicial, PiezometrosView.cuerdafechafinal, PiezometrosView.manualfechainicial, PiezometrosView.manualfechafinal, tipografico, botonvoz))
                 hilo_asistente.start()
+
+    @staticmethod
+    def _actualizarComboMedida():
+        """Bloquea el combo de medida para Presión de Poros y Variación de nivel."""
+        main = PiezometrosView.main
+        combo_medidas = main.findChild(QComboBox, "combo_medida_piezometros")
+        tipo = main.findChild(QComboBox, "cb_tipo_graficas_piezometros").currentData()
+
+        if tipo in ('PP', 'VPE'):
+            if combo_medidas.isEnabled():
+                PiezometrosView.indice_medida_previo = combo_medidas.currentIndex()
+                combo_medidas.setEnabled(False)
+            medida = 1 if tipo == 'PP' else 1000
+            combo_medidas.setCurrentIndex(max(combo_medidas.findData(medida), 0))
+        elif not combo_medidas.isEnabled():
+            combo_medidas.setEnabled(True)
+            if PiezometrosView.indice_medida_previo is not None:
+                combo_medidas.setCurrentIndex(PiezometrosView.indice_medida_previo)
+            PiezometrosView.indice_medida_previo = None
