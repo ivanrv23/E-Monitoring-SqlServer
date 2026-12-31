@@ -266,6 +266,38 @@ class ExportarData():
         "Celdas de Asentamiento": COLUMNAS_CELDA,
         "Voladuras": COLUMNAS_VOLADURA,
     }
+
+    @staticmethod
+    def limpiarNombreHoja(nombre, libro):
+        import re
+
+        # Reemplazar caracteres no permitidos por guion bajo
+        nombre = re.sub(r'[\\/*?:\[\]]', '_', str(nombre))
+
+        # Eliminar espacios innecesarios
+        nombre = nombre.strip()
+
+        # Excel no permite apóstrofes al inicio o al final
+        nombre = nombre.strip("'")
+
+        # Evitar nombres vacíos
+        if not nombre:
+            nombre = "Acelerografo"
+
+        # Máximo 31 caracteres
+        nombre = nombre[:31]
+
+        # Evitar nombres duplicados
+        nombre_base = nombre
+        contador = 1
+
+        while nombre.lower() in [h.lower() for h in libro.sheetnames]:
+            sufijo = f"_{contador}"
+            nombre = nombre_base[:31 - len(sufijo)] + sufijo
+            contador += 1
+
+        return nombre
+
     @staticmethod
     def _aplicar_borde(hoja, rango, borde):
         """Aplica un borde tanto a rangos combinados (ej. 'A8:B8') como a celdas sueltas (ej. 'A8')."""
@@ -1415,11 +1447,17 @@ class ExportarData():
             infoacelero = DatosController.ctrlTraerInfoAcelerografo(idzona, "ACELEROGRAFO", idinstrumento)
             datosacelero = DatosController.ctrlListarDataAcelerografo(idproyecto, idzona, idinstrumento, fechaini, fechafin)
             if infoacelero and datosacelero:
+                # Limpiar nombre de la hoja antes de asignarlo
+                nombre_hoja = ExportarData.limpiarNombreHoja(
+                    nameacelero,
+                    libro
+                )
+
                 if cont == 0:
                     hoja = libro.active
-                    hoja.title = nameacelero
+                    hoja.title = nombre_hoja
                 else:
-                    hoja = libro.create_sheet(title=nameacelero)
+                    hoja = libro.create_sheet(title=nombre_hoja)
                 # Configurar la hoja (común para todas)
                 ExportarData.configurarCabeceraHojaAcelerografo(hoja, infoacelero, nameproyecto, nameacelero, logo)
                 # Insertar datos en la tabla comenzando desde la fila 19

@@ -1,4 +1,6 @@
-from PySide6.QtWidgets import (QWidget, QComboBox)
+from datetime import timedelta
+import pandas as pd
+from PySide6.QtWidgets import (QWidget, QComboBox, QSpinBox)
 from utils.shared.graficaDesplazamientoVelocidad import procesar_grafica, limpiar_widget
 from controllers.AnalisisController import AnalisisController
 from controllers.InterfazController import InterfazController
@@ -144,6 +146,33 @@ def _aplicar_limpieza(datos_transformados, limpieza):
         return CalculosTendencias.ajustarCalculoSaltos(datos_transformados, grupos, 0, 6)
     return datos_transformados
 
+def _promediar_datos(datos, tipopromedio, numero):
+    """Promedia cada serie en ventanas de 'numero' días u horas."""
+    if tipopromedio in (None, "SPRO") or not datos:
+        return datos
+
+    por_dias = tipopromedio == "PDIA"
+    ancho = timedelta(days=numero) if por_dias else timedelta(hours=numero)
+
+    series = {}
+    for fila in datos:
+        if not pd.isna(fila[2]) and not pd.isna(fila[6]):
+            series.setdefault(fila[0], []).append(fila)
+
+    resultado = []
+    for filas in series.values():
+        filas.sort(key=lambda f: pd.to_datetime(f[2]))
+        inicio = pd.to_datetime(filas[0][2]).floor("D" if por_dias else "h")
+        ventanas = {}
+        for fila in filas:
+            clave = (pd.to_datetime(fila[2]) - inicio) // ancho
+            ventanas.setdefault(clave, []).append(fila)
+        for grupo in ventanas.values():
+            promedio = sum(float(f[6]) for f in grupo) / len(grupo)
+            ultima = grupo[-1]   # el punto toma la fecha de la última lectura
+            resultado.append(ultima[:6] + (promedio,) + ultima[7:])
+    return resultado
+
 class GraficaComportamiento:
 
     @staticmethod
@@ -240,6 +269,13 @@ class GraficaComportamiento:
         if not datos_transformados:
             limpiar_widget(widget)
             return
+
+        combo_promedio = main.findChild(QComboBox, "combo_promedio_comportamiento")
+        spin_promedio = main.findChild(QSpinBox, "spin_promedio_comportamiento")
+        if combo_promedio and spin_promedio:
+            datos_transformados = _promediar_datos(
+                datos_transformados, combo_promedio.currentData(), spin_promedio.value())
+            
         # ── 5b. Limpieza temporal (solo en memoria) ───────────────
         datos_transformados = _aplicar_limpieza(datos_transformados, limpieza)
         widget.contexto_omision = {'nombre': nombreprisma}

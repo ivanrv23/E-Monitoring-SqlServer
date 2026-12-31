@@ -32,7 +32,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QTextEdit
 from PySide6.QtCore import QUrl, Qt
 from services.reportes.automatico import historial
-from views.historial_view import texto_rango, texto_ejes
+from views.historial_view import texto_rango, texto_ejes, TIPO_ROL
 from views.tabla_aceleraciones import agregar_tabla_aceleraciones
 from views.tabla_evento import agregar_tablas_evento
 from views.tabla_instrumentos import agregar_secciones_instrumentos
@@ -119,37 +119,34 @@ def graficar_anexos(vista, idproyecto, nombreproyecto, arbol=None):
     cfg = SoftwareConfiguracion.obtenerDataSoftware()
     arbol = arbol or ArbolFantasma(idproyecto, nombreproyecto)
     imagenes, omitidos = [], []
-    celdas, pos_celdas = [], None
 
     for c in vista.configuraciones():
-        print("CFG:", c["seccion"], c["instrumento"], c["equipo"],
-              c.get("id_componente"), c.get("calculo"), c.get("rango"))
         if c["seccion"] != "anexos":
             continue
-        etiqueta = f"{c['grupo']} · {c['equipo']}"
+        print("CFG:", c["instrumento"], c["equipo"], c.get("calculo"), c.get("calculo_nombre"))
+        etiqueta = f"{c['grupo']} · {c['equipo']} · {c.get('calculo_nombre')}"
         try:
             if c.get("unidad_valor") is None or not c.get("id_componente"):
                 omitidos.append(f"{etiqueta}: vuelve a pulsar 'Aplicar a marcados'")
                 continue
             modulo = c["instrumento"]
-            if modulo == "CELDAS":
-                if pos_celdas is None:
-                    pos_celdas = len(imagenes)
-                celdas.append(c)
+            titulo = f"{c['grupo']} - {c['equipo']}"
+
+            if modulo == "CELDAS" and "mapa" in c["calculo_nombre"].lower():
+                mapa = graficas_nuevas.mapas_celdas(idproyecto, [c], arbol)
+                imagenes += mapa
+                if not mapa:
+                    omitidos.append(f"{etiqueta}: sin datos para el mapa")
                 continue
 
             fin = datetime.now()
             ini = fin - timedelta(days=c["rango"]) if c["rango"] else datetime(2000, 1, 1)
-
             p = {
                 "id_proyecto": idproyecto, "modulo": modulo,
                 "id_componente": c["id_componente"], "tipo": c["calculo"],
-                "unidad": c["unidad_valor"],
-                "tiempo": None,
+                "unidad": c["unidad_valor"], "tiempo": None,
                 "fecha_inicio": ini.strftime(FMT), "fecha_fin": fin.strftime(FMT),
-                "pluviometro": True,
-                "umbrales": True,
-                "dias": c["rango"],
+                "pluviometro": True, "umbrales": True, "dias": c["rango"],
             }
             if modulo == "TILTMETER":
                 lista, nombre = graficas_nuevas.lista_para(p)
@@ -160,42 +157,19 @@ def graficar_anexos(vista, idproyecto, nombreproyecto, arbol=None):
                 continue
             p["nombre_componente"] = nombre
 
-            titulo = f"{c['grupo']} - {c['equipo']}"
-            if graficas_nuevas.es_nuevo(p):      # mapa de calor, segmento, VPE
+            if graficas_nuevas.es_nuevo(p):
                 nuevas = graficas_nuevas.generar(p, lista, cfg)
                 for _cod, tit, img in nuevas:
                     imagenes.append((titulo, f"{c['equipo']} · {tit}", img, None))
                 if not nuevas:
-                    omitidos.append(f"{etiqueta}: sin datos para {c['calculo_nombre']}")
+                    omitidos.append(f"{etiqueta}: sin datos")
             else:
                 for nombre_tipo, png, png12 in _graficas_por_tipo(c, p, lista, cfg, fin, omitidos):
                     imagenes.append((titulo, f"{c['equipo']} · {nombre_tipo}", png, png12))
-
         except Exception as e:
             traceback.print_exc()
-            omitidos.append(f"{etiqueta}: {e}")
+            omitidos.append(f"{etiqueta}: error ({e})")
 
-
-    g, o = [], []
-    for c in celdas:
-        try:
-            nombre = c["calculo_nombre"]
-            es_mapa = "mapa" in nombre.lower()
-            if es_mapa:
-                mapa = graficas_nuevas.mapas_celdas(idproyecto, [c], arbol)
-                g += mapa
-                if not mapa:
-                    o.append(f"Celdas · {c['equipo']}: sin datos para el mapa")
-            else:
-                todas, om = graficas_celdas(idproyecto, [c], arbol, cfg)
-                g += [x for x in todas if x[1].endswith(nombre)]
-                o += om
-        except Exception as e:
-            traceback.print_exc()
-            omitidos.append(f"Celdas: error ({e})")
-    pos = len(imagenes) if pos_celdas is None else pos_celdas
-    imagenes[pos:pos] = g
-    omitidos += o
     return imagenes, omitidos
 
 def equipos_por_modulo(idproyecto, nombreproyecto):
@@ -267,7 +241,8 @@ def cargar(vista, idproyecto, equipos=None, nombreproyecto=""):
             continue
         tabla = vista.secciones[c["seccion"]]["tabla"]
         for f in range(tabla.rowCount()):
-            if (tabla.item(f, 1).data(Qt.UserRole), tabla.item(f, 0).text()) == (c["instrumento"], c["equipo"]):
+            if (tabla.item(f, 1).data(Qt.UserRole), tabla.item(f, 0).text(),
+                    tabla.item(f, 0).data(TIPO_ROL)) == (c["instrumento"], c["equipo"], c.get("calculo")):
                 vista.asignar(c["seccion"], f,
                             {k: c.get(k) for k in ("instrumento", "calculo", "calculo_nombre",
                                                     "unidad", "unidad_valor", "rango", "ejes",

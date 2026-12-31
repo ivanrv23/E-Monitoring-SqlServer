@@ -37,6 +37,7 @@ SECCIONES = ("tablas", "anexos")
 
 ORDEN_ROL = Qt.UserRole + 2     # orden en que se marcó
 FILA_ROL = Qt.UserRole + 3      # posición original
+TIPO_ROL = Qt.UserRole + 4      # cálculo propio de cada fila
 
 CAMPOS = {
     "encabezado": (QLineEdit, "input_encabezado_2"),
@@ -58,6 +59,17 @@ def texto_ejes(ejes):
 
 
 class HistorialView:
+
+    @staticmethod
+    def _tipos(clave, seccion):
+        tipos = dict(TIPOS.get(clave, {}))
+        if clave == "INCLINOMETROS" and seccion == "anexos":
+            nombres = {n.lower() for n in tipos.values()}
+            for tipo, nombre in (("MAPA", "Mapa de Calor"), ("SEGMENTO", "Velocidad por Segmento")):
+                if nombre.lower() not in nombres:
+                    tipos[tipo] = nombre
+        return tipos
+
     def __init__(self, main):
         self.main = main
         self.ruta_logo = None
@@ -155,11 +167,8 @@ class HistorialView:
         w["calculo"].blockSignals(True)
         w["calculo"].clear()
         if clave:
-            for tipo, nombre in TIPOS.get(clave, {}).items():
+            for tipo, nombre in self._tipos(clave, seccion).items():
                 w["calculo"].addItem(nombre, tipo)
-            if clave == "INCLINOMETROS" and seccion == "anexos":
-                w["calculo"].addItem("Mapa de Calor", "MAPA")
-                w["calculo"].addItem("Velocidad por Segmento", "SEGMENTO")
         w["calculo"].blockSignals(False)
         self._al_cambiar_calculo(seccion)
         self._filtrar_tabla(seccion)
@@ -208,7 +217,7 @@ class HistorialView:
                 item.setData(ORDEN_ROL, None)
                 if item.data(Qt.UserRole) is not None:
                     item.setData(Qt.UserRole, None)
-                    for c in range(2, tabla.columnCount()):
+                    for c in range(3, tabla.columnCount()):
                         tabla.item(item.row(), c).setText("")
         finally:
             tabla.blockSignals(False)
@@ -251,11 +260,15 @@ class HistorialView:
     def cargar_equipos(self, equipos):
         """equipos = {clave_modulo: [nombres]}"""
         self._contador = 0
-        filas = [(clave, n[0], n[1]) if isinstance(n, tuple) else (clave, n, None)
+        base = [(clave, n[0], n[1]) if isinstance(n, tuple) else (clave, n, None)
                 for clave, nombres in equipos.items() for n in nombres]
         for seccion, w in self.secciones.items():
+            filas = [(clave, nombre, idc, tipo, calculo)
+                    for clave, nombre, idc in base
+                    for tipo, calculo in self._tipos(clave, seccion).items()]
             tabla = w["tabla"]
             cols = self.COLUMNAS[seccion]
+            tabla.blockSignals(True)
             tabla.clear()
             tabla.setColumnCount(len(cols))
             tabla.setHorizontalHeaderLabels(cols)
@@ -263,19 +276,55 @@ class HistorialView:
             tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
             tabla.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
             tabla.horizontalHeader().setStretchLastSection(True)
-            for fila, (clave, nombre, idc) in enumerate(filas):
+            for fila, (clave, nombre, idc, tipo, calculo) in enumerate(filas):
                 item = QTableWidgetItem(nombre)
                 item.setData(FILA_ROL, fila)
                 item.setData(Qt.UserRole + 1, idc)
+                item.setData(TIPO_ROL, tipo)
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Unchecked)
                 tabla.setItem(fila, 0, item)
                 inst = QTableWidgetItem(MODULOS.get(clave, clave))
                 inst.setData(Qt.UserRole, clave)
                 tabla.setItem(fila, 1, inst)
-                for c in range(2, len(cols)):
+                tabla.setItem(fila, 2, QTableWidgetItem(calculo))
+                for c in range(3, len(cols)):
                     tabla.setItem(fila, c, QTableWidgetItem(""))
+            tabla.blockSignals(False)
             self._filtrar_tabla(seccion)
+
+    def aplicar(self, seccion):
+        w = self.secciones[seccion]
+        clave = w["instrumento"].currentData()
+        if not clave:
+            QMessageBox.warning(self.main, "Instrumento", "Seleccione un instrumento.")
+            return
+        tabla = w["tabla"]
+        marcadas = [f for f in range(tabla.rowCount())
+                    if not tabla.isRowHidden(f)
+                    and tabla.item(f, 0).checkState() == Qt.Checked
+                    and tabla.item(f, 0).data(Qt.UserRole) is None]
+        if not marcadas:
+            QMessageBox.warning(self.main, "Equipos", "Marque al menos una fila sin configurar.")
+            return
+        for fila in marcadas:
+            tipo = tabla.item(fila, 0).data(TIPO_ROL)
+            if tipo in ("MAPA", "SEGMENTO"):
+                unidades = [("mm", 1000)]
+            else:
+                unidades = list(unidades_para(clave, tipo)) or [("No aplica", 1)]
+            # la unidad elegida si sirve para este cálculo; si no, la primera válida
+            unidad = next((u for u in unidades if u[0] == w["unidad"].currentText()), unidades[0])
+            self.asignar(seccion, fila, {
+                "instrumento": clave,
+                "calculo": tipo,
+                "calculo_nombre": tabla.item(fila, 2).text(),
+                "unidad": unidad[0],
+                "unidad_valor": unidad[1],
+                "rango": w["rango"].value(),
+                "ejes": list(self.ejes.get(clave, (0.0, 0.0))) if seccion == "anexos" else None,
+            })
+        self.ordenar(seccion)
 
     def asignar(self, seccion, fila, config):
         tabla = self.secciones[seccion]["tabla"]
@@ -295,34 +344,6 @@ class HistorialView:
             tabla.blockSignals(False)
         self._filtrar_tabla(seccion)
             
-    def aplicar(self, seccion):
-        w = self.secciones[seccion]
-        clave = w["instrumento"].currentData()
-        if not clave:
-            QMessageBox.warning(self.main, "Instrumento", "Seleccione un instrumento.")
-            return
-        tabla = w["tabla"]
-        marcadas = [f for f in range(tabla.rowCount())
-                    if not tabla.isRowHidden(f)
-                    and tabla.item(f, 0).checkState() == Qt.Checked
-                    and tabla.item(f, 0).data(Qt.UserRole) is None]
-        if not marcadas:
-            QMessageBox.warning(self.main, "Equipos",
-                                "Marque al menos un equipo sin configurar.")
-            return
-        config = {
-            "instrumento": clave,
-            "calculo": w["calculo"].currentData(),
-            "calculo_nombre": w["calculo"].currentText(),
-            "unidad": w["unidad"].currentText(),
-            "unidad_valor": w["unidad"].currentData(),
-            "rango": w["rango"].value(),
-            "ejes": list(self.ejes.get(clave, (0.0, 0.0))) if seccion == "anexos" else None,
-        }
-        for fila in marcadas:
-            self.asignar(seccion, fila, dict(config))
-        self.ordenar(seccion)
-
     def configuraciones(self):
         resultado = []
         for seccion, w in self.secciones.items():

@@ -239,7 +239,6 @@ class OutlierDialog(QDialog):
             msg.setText(f"Error al realizar limpieza de ruido del prisma {equipo_nombre}")
             msg.exec_()
 
-    
 class AnalisisView:
     main = None
     idproyecto = None
@@ -270,7 +269,7 @@ class AnalisisView:
     idinstrumento_comportamiento_actual = None
     nombreprisma_comportamiento_actual = None
     limpieza_comportamiento = None   # {"idinstrumento", "tipografica", "metodo", "series": [(clave, valor)]}
-
+  
     def inicializarVistaAnalisis(main, proyectoid, proyectoname, fechaini, fechafin):
         AnalisisView.main = main
         AnalisisView.idproyecto = proyectoid
@@ -280,7 +279,6 @@ class AnalisisView:
         comboPrismasHistograma = AnalisisView.main.findChild(QComboBox, "combo_prismas_histograma")
         comboComponentesHistograma.hide()
         comboPrismasHistograma.hide()
-
         if AnalisisView.estadochecklist:
             tree_widget = main.findChild(QTreeWidget, "tree_actual_analisis")
             tree_vacio = main.findChild(QTreeWidget, "tree_actual_vacio")
@@ -534,6 +532,7 @@ class AnalisisView:
             # Inicialización
             cargarTiposGraficas()
             cargarTiposUnidades()
+            AnalisisView._crearControlesPromedio(comboUnidadesComprtamiento, tree_actual)
             # Botones
             btnEjesComportamiento = main.findChild(QPushButton, "btn_ejes_comportamiento")
             btnEjesComportamiento.clicked.connect(AnalisisView.mostrarModalConfiguracionEjesComportamiento)
@@ -604,6 +603,7 @@ class AnalisisView:
             AnalisisView.estadoPagina = False
         # validar arbol
         AnalisisView.validarCheckboxVistasAnalisis()
+
     
     def checkProyectoActualAnalisis(parent_item, column):
         treeWidget = AnalisisView.main.findChild(QTreeWidget, "tree_actual_analisis")
@@ -712,7 +712,7 @@ class AnalisisView:
         EquiposAnalisis.inicializar_lista_equipos(tree_widget, tree_vacio, AnalisisView.idproyecto, AnalisisView.nameproyecto)
         if AnalisisView.idproyecto:
             AnalisisView.cargarPrismasCombosAnalisis(AnalisisView.main, AnalisisView.idproyecto)
-    
+
     def cargarPrismasCombosAnalisis(main, idproyecto):
         if main and idproyecto:
             comboComponentesHistograma = main.findChild(QComboBox, "combo_componentes_histograma")
@@ -2519,7 +2519,7 @@ class AnalisisView:
             buscador_arbol.blockSignals(True)
             buscador_arbol.clear()
             buscador_arbol.blockSignals(False)
-    
+
     def iniciarAsistenteVozAnalisis(treeWidget, botonvoz):
         prismasmarcados, trayectoriagraficado, histogramagraficado = [], False, False
         widget_trayectoria = AnalisisView.main.findChild(QWidget, "widget_trayectoria")
@@ -2539,7 +2539,57 @@ class AnalisisView:
             botonvoz.setEnabled(False)
             hilo_asistente = threading.Thread(target=AsistenteVoz.analizarVistaAnalisis, args=(AnalisisView.main, AnalisisView.idproyecto, prismasmarcados, trayectoriagraficado, histogramagraficado, AnalisisView.fechainicial, AnalisisView.fechafinal, tipografico, botonvoz))
             hilo_asistente.start()
- 
+
+    @staticmethod
+    def _crearControlesPromedio(combo_unidades, tree_actual):
+        main = AnalisisView.main
+        if main.findChild(QComboBox, "combo_promedio_comportamiento"):
+            return
+
+        def buscar_layout(layout):
+            if layout is None:
+                return None
+            if layout.indexOf(combo_unidades) != -1:
+                return layout
+            for i in range(layout.count()):
+                encontrado = buscar_layout(layout.itemAt(i).layout())
+                if encontrado is not None:
+                    return encontrado
+            return None
+
+        layout = buscar_layout(combo_unidades.parentWidget().layout())
+        if layout is None:
+            print("No se encontró el layout de la barra de comportamiento")
+            return
+
+        combo = QComboBox()
+        combo.setObjectName("combo_promedio_comportamiento")
+        for texto, valor in [("Sin Promedios", "SPRO"),
+                             ("Promedio en Días", "PDIA"),
+                             ("Promedio en Horas", "PHORA")]:
+            combo.addItem(texto, valor)
+
+        spin = QSpinBox()
+        spin.setObjectName("spin_promedio_comportamiento")
+        spin.setRange(1, 999)
+        spin.setEnabled(False)
+
+        indice = layout.indexOf(combo_unidades)
+        layout.insertWidget(indice + 1, combo)
+        layout.insertWidget(indice + 2, spin)
+
+        # Espera breve para no consultar en cada clic de las flechas
+        timer = QTimer(spin)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: AnalisisView.validarComportamientoPrismasArbol(tree_actual))
+
+        def al_cambiar_tipo():
+            spin.setEnabled(combo.currentData() != "SPRO")
+            timer.start(100)
+
+        combo.activated.connect(al_cambiar_tipo)
+        spin.valueChanged.connect(lambda: timer.start(400))
+
 # Eje de fechas en X
 class DateAxis(pg.AxisItem):
     def tickStrings(self, values, scale, spacing):
