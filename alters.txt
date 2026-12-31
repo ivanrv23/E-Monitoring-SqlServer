@@ -265,3 +265,60 @@ CREATE TABLE dbo.tiltmeter_detalle1006 (
     eje_y         DECIMAL(18,6) NOT NULL,
     temperatura   DECIMAL(9,3) NULL
 );
+
+
+
+----------------------------------------
+GO
+
+-- 1. Nueva columna: NOT NULL con default, las filas existentes quedan con 'MAGNITUD'
+IF COL_LENGTH('dbo.acelerografos', 'tipo_acelerografo') IS NULL
+BEGIN
+    ALTER TABLE [dbo].[acelerografos]
+        ADD [tipo_acelerografo] [varchar](20) NOT NULL
+        CONSTRAINT [df_acelerografos_tipo] DEFAULT ('MAGNITUD');
+END
+GO
+
+-- 2. Default de estado (solo si la tabla antigua no lo tenía)
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.default_constraints dc
+    JOIN sys.columns c
+      ON c.object_id = dc.parent_object_id
+     AND c.column_id = dc.parent_column_id
+    WHERE dc.parent_object_id = OBJECT_ID('dbo.acelerografos')
+      AND c.name = 'estado_acelerografo'
+)
+BEGIN
+    ALTER TABLE [dbo].[acelerografos]
+        ADD CONSTRAINT [df_acelerografos_estado]
+        DEFAULT ((1)) FOR [estado_acelerografo];
+END
+GO
+-----------------------------------------------------
+
+GO
+
+IF COL_LENGTH('dbo.acelerografo_detalle1', 'ejex_detalle') IS NULL
+    ALTER TABLE [dbo].[acelerografo_detalle1]
+        ADD [ejex_detalle] FLOAT NOT NULL
+        CONSTRAINT [df_acelerografo_detalle1_ejex] DEFAULT (0);
+GO
+
+IF COL_LENGTH('dbo.acelerografo_detalle1', 'ejey_detalle') IS NULL
+    ALTER TABLE [dbo].[acelerografo_detalle1]
+        ADD [ejey_detalle] FLOAT NOT NULL
+        CONSTRAINT [df_acelerografo_detalle1_ejey] DEFAULT (0);
+GO
+
+IF COL_LENGTH('dbo.acelerografo_detalle1', 'ejez_detalle') IS NULL
+    ALTER TABLE [dbo].[acelerografo_detalle1]
+        ADD [ejez_detalle] FLOAT NOT NULL
+        CONSTRAINT [df_acelerografo_detalle1_ejez] DEFAULT (0);
+GO
+
+IF COL_LENGTH('dbo.acelerografo_detalle1', 'ruta_detalle') IS NULL
+    ALTER TABLE [dbo].[acelerografo_detalle1]
+        ADD [ruta_detalle] VARCHAR(500) NULL;
+GO

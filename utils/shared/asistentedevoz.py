@@ -600,19 +600,23 @@ class AsistenteVoz:
         botonvoz.setEnabled(True)
     
     def obtenerInformacionAcelerografos(proyectoid, aceleromarcados, fechaini, fechafin):
-        cantidadSismos = sum(len(listaacele) for componente, listaacele in aceleromarcados)
+        cantidadEquipos = sum(len(listaacele) for componente, listaacele in aceleromarcados)
         datos = AcelerografoController.ctrlObtenerMagnitudFechas(proyectoid, aceleromarcados, fechaini, fechafin)
-        if len(datos) > 0:
-            mayor_valor = max(datos, key=lambda x: x[3])
-            if cantidadSismos == 1:
-                totallecturas = len(datos)
-                texto = f"""Se está analizando la magnitud sísmica del Acelerógrafo {mayor_valor[1]}, con un total de {totallecturas} lecturas,
-                desde el {fechaini} hasta el {fechafin}, en donde la mayor magnitud con una escala de {mayor_valor[3]:.1f} se dió el {mayor_valor[2]}."""
-            else:
-                texto = f"""Se está analizando la magnitud sísmica de un total de {cantidadSismos} Acelerógrafos,
-                la mayor magnitud lo detectó el equipo {mayor_valor[1]} con una escala de {mayor_valor[3]:.1f} el día {mayor_valor[2]}."""
+
+        # Evita errores si no hay resultados o si alguna fila no tiene magnitud
+        datos_validos = [fila for fila in (datos or []) if fila[3] not in (None, '')]
+        if not datos_validos:
+            return "No hay data para analizar."
+
+        mayor_valor = max(datos_validos, key=lambda x: float(x[3]))
+        magnitud = float(mayor_valor[3])
+
+        if cantidadEquipos == 1:
+            texto = f"""Se está analizando la magnitud sísmica del Acelerógrafo {mayor_valor[1]}, con un total de {len(datos_validos)} lecturas,
+            desde el {fechaini} hasta el {fechafin}, en donde la mayor magnitud con una escala de {magnitud:.1f} se dio el {mayor_valor[2]}."""
         else:
-            texto = "No hay data para analizar."
+            texto = f"""Se está analizando la magnitud sísmica de un total de {cantidadEquipos} Acelerógrafos,
+            la mayor magnitud la detectó el equipo {mayor_valor[1]} con una escala de {magnitud:.1f} el día {mayor_valor[2]}."""
         return texto
     
     # ANALISIS ASISTENTE DE VOZ SONDAJES TDR

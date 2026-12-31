@@ -1005,7 +1005,7 @@ class AnalisisView:
         scroll_comportamiento = AnalisisView.main.findChild(QScrollArea, "scrollArea_graficas_comportamiento")
         listachecks = AnalisisView.main.findChild(QStackedWidget, "stacked_lista_checks")
         if tipografica == 'TE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_graficas_histograma.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1016,7 +1016,7 @@ class AnalisisView:
             scroll_trayectoria_estereografia.show()
             AnalisisView.obtenerMostrarPrismasMarcados(tree_actual)
         elif tipografica == 'IV':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_graficas_histograma.hide()
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_variacion.hide()
@@ -1027,7 +1027,7 @@ class AnalisisView:
             scroll_graficas_analisis.show()
             AnalisisView.obtenerMostrarPrismasMarcados(tree_actual)
         elif tipografica == 'VC':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_graficas_histograma.hide()
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
@@ -1038,7 +1038,7 @@ class AnalisisView:
             scroll_graficas_variacion.show()
             AnalisisView.validarVariacionesCoordenadas(tree_actual)
         elif tipografica == 'HI':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1049,7 +1049,7 @@ class AnalisisView:
             scroll_graficas_histograma.show()
             AnalisisView.validarHistogramaArbol(tree_actual)
         elif tipografica == 'RE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1060,7 +1060,7 @@ class AnalisisView:
             scroll_resumen_equipos.show()
             AnalisisView.validarResumenArbol(tree_actual)
         elif tipografica == 'CP':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1071,7 +1071,7 @@ class AnalisisView:
             scroll_comportamiento.show()
             AnalisisView.validarComportamientoPrismasArbol(tree_actual)
         elif tipografica == 'EE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1082,7 +1082,7 @@ class AnalisisView:
             scroll_elipzoide_error.show()
             AnalisisView.validarElipseArbol(tree_actual)
         else:
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
             scroll_trayectoria_estereografia.hide()
             scroll_graficas_analisis.hide()
             scroll_graficas_variacion.hide()
@@ -1098,21 +1098,21 @@ class AnalisisView:
         tipografica = combo_grafico_analisis.currentData()
         listachecks = AnalisisView.main.findChild(QStackedWidget, "stacked_lista_checks")
         if tipografica == 'TE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'IV':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'VC':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'HI':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'RE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'CP':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         elif tipografica == 'EE':
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
         else:
-            listachecks.setCurrentIndex(9)
+            listachecks.setCurrentIndex(10)
     
     def validarGraficaEstereografia(tree_actual):
         lista = EquiposAnalisis.obtener_todos_elementos_marcados(tree_actual)

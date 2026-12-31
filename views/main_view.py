@@ -163,11 +163,25 @@ class MainView:
                         return
                 MainView.main_window.findChild(QStackedWidget, "stackedWidget_principal").setCurrentIndex(pagina_index)
 
+                # página : árbol
+                arbol_por_pagina = {
+                    0: 11,   # Dashboard (vacío)
+                    1: 0,    # Datos
+                    2: 1,    # Visor
+                    3: 2,    # Desplazamiento
+                    4: 2,    # Velocidad (comparte árbol)
+                    5: 4,    # Inclinómetros
+                    6: 5,    # Piezómetros
+                    7: 6,    # Celdas
+                    8: 7,    # Acelerógrafos
+                    9: 8,    # TDR
+                    10: 9,   # Tiltmeter
+                    11: 10,  # Análisis
+                    12: 11,  # Reporte (vacío)
+                    13: 11,  # Usuarios (vacío)
+                }
                 lista = MainView.main_window.findChild(QStackedWidget, "stacked_lista_checks")
-                if pagina_index in (3, 4):
-                    lista.setCurrentIndex(2)
-                else:
-                    lista.setCurrentIndex(pagina_index - 1)
+                lista.setCurrentIndex(arbol_por_pagina[pagina_index])
 
                 boton_activo = list(MainView.botones_menu.values())[pagina_index]
                 resaltar_boton_activo(boton_activo)
