@@ -1,6 +1,7 @@
 import os
 import qtawesome as qta
 import shutil
+import tempfile
 import win32com.client
 import pythoncom
 from PySide6.QtCore import QSize
@@ -388,60 +389,54 @@ class ReporteView:
                 loading.exec()
                 if os.path.isfile(pdf):
                     ReporteView.mostrarReporte(main, pdf)
+                else:
+                    mostrar_mensaje("Reporte", f"Se creó el Word, pero no el PDF:\n{word}", "advertencia")
 
     @staticmethod
     def convertir_docx_a_pdf(input_file, output_file):
-        # 1. Inicializar COM para este hilo (OBLIGATORIO)
+        def ruta_completa(ruta):
+            return os.path.abspath(ruta if os.path.isabs(ruta) else resource_path(ruta))
+
+        input_path = ruta_completa(input_file)
+        output_path = ruta_completa(output_file)
+        if not os.path.isfile(input_path):
+            print("[PDF] No existe el Word:", input_path)
+            return False
+
+        # Carpeta corta, fuera de AppData
+        base = os.path.join(os.path.expanduser("~"), "E-Monitoring", "temp")
+        os.makedirs(base, exist_ok=True)
+        carpeta_tmp = tempfile.mkdtemp(dir=base)
+        tmp_word = os.path.join(carpeta_tmp, "reporte.docx")
+        tmp_pdf = os.path.join(carpeta_tmp, "reporte.pdf")
+
         pythoncom.CoInitialize()
-
-        input_path = os.path.abspath(resource_path(input_file))
-        output_path = os.path.abspath(resource_path(output_file))
-        
-        word = None
+        word = doc = None
         try:
-            # Inicializar Word
-            word = win32com.client.Dispatch("Word.Application")
-            
-            # 2. Protección contra el error de visibilidad
-            try:
-                word.Visible = False
-                word.DisplayAlerts = False
-            except Exception:
-                pass # Si falla ocultarse, ignoramos el error y seguimos
-
-            # Abrir el archivo .docx
-            doc = word.Documents.Open(input_path)
-
-            # Exportar a PDF
-            doc.ExportAsFixedFormat(
-                OutputFileName=output_path,
-                ExportFormat=17,  # 17 es PDF
-                OpenAfterExport=False,
-                OptimizeFor=0,
-                Item=7,
-                IncludeDocProps=True,
-                KeepIRM=True,
-                CreateBookmarks=1,
-                DocStructureTags=True,
-                BitmapMissingFonts=True,
-                UseISO19005_1=False
-            )
-            doc.Close(False)
+            shutil.copy(input_path, tmp_word)
+            word = win32com.client.DispatchEx("Word.Application")  # Word aparte del tuyo
+            word.Visible = False
+            word.DisplayAlerts = False
+            doc = word.Documents.Open(tmp_word, ConfirmConversions=False,
+                                      ReadOnly=True, AddToRecentFiles=False)
+            doc.ExportAsFixedFormat(OutputFileName=tmp_pdf, ExportFormat=17,
+                                    CreateBookmarks=1)
+            shutil.copy(tmp_pdf, output_path)
             return True
-
         except Exception as e:
             print(f"Error convirtiendo PDF: {e}")
             return False
-            
         finally:
-            # Asegurarse de cerrar Word si se abrió
-            if word:
-                try:
+            try:
+                if doc:
+                    doc.Close(False)
+                if word:
                     word.Quit()
-                except Exception:
-                    pass
-            # 3. Liberar recursos COM del hilo (OBLIGATORIO)
+            except Exception:
+                pass
+            doc = word = None
             pythoncom.CoUninitialize()
+            shutil.rmtree(carpeta_tmp, ignore_errors=True)
     
     def guardarReportesDatabase(main):
         if ReporteView.idproyecto:

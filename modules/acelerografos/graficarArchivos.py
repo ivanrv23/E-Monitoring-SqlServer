@@ -1,23 +1,20 @@
 import os
 import re
+import xml.etree.ElementTree as ET
+import pandas as pd
+import shutil
 import numpy as np
 import concurrent.futures
 import matplotlib.pyplot as plt
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QDateEdit, QTimeEdit, QPushButton, QLabel, QGridLayout, QWidget, 
-                              QHBoxLayout, QSpacerItem, QSizePolicy,QFileDialog)
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QDateEdit, QTimeEdit, QPushButton, QLabel, QGridLayout, QWidget, QHBoxLayout, QSpacerItem, QSizePolicy,QFileDialog)
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 from utils.common.rutasarchivos import resource_path
 from utils.common.alertas import mostrar_mensaje
 from PySide6.QtCore import QDate, QTime
 from scipy.integrate import cumulative_trapezoid
 from modules.empresa.softwareconfiguracion import SoftwareConfiguracion
-from controllers.ConfiguracionController import ConfiguracionController
-from pyrocko import io
-from pyrocko.util import time_to_str
-import xml.etree.ElementTree as ET
-import pandas as pd
-import shutil
+from utils.common.lectormseed import leer_mseed, formatear_fecha_utc
 from datetime import datetime, timedelta
 from controllers.AcelerografoController import AcelerografoController
 from scipy.signal import detrend
@@ -210,7 +207,7 @@ def cargar_cache(cache_path, tipo_grafico, unidad_g=False, tmin=None, tmax=None)
 # MÓDULO DE PROCESAMIENTO DE SEÑALES
 # =============================================================================
 def cargar_traza(archivo_mseed):
-    traza = io.load(archivo_mseed)[0]
+    traza = leer_mseed(archivo_mseed)
     t_abs = traza.get_xdata()
     t_rel = t_abs - t_abs[0]
     return traza, t_rel, traza.ydata
@@ -279,7 +276,7 @@ def procesar_componente(archivo_mseed, xml_root, tipo_grafico, fs=None, unidad_g
             t_plot, datos_plot, unidad = cargar_cache(cache_path, tipo_grafico, unidad_g, tmin_plot, tmax_plot)
             if t_plot is not None:
                 # Obtener metadatos necesarios desde el archivo original
-                traza = io.load(archivo_mseed, getdata=False)[0]  # Solo metadatos
+                traza = leer_mseed(archivo_mseed, leer_datos=False) # Solo metadatos
                 fs_val = fs or obtener_frecuencia_muestreo(xml_root, componente, ns)
                 return {
                     'componente': componente,
@@ -391,7 +388,7 @@ def procesar_paralelamente(archivos, xml_root, tipo_grafico, colores, unidad_g=F
 # MÓDULO DE VISUALIZACIÓN
 # =============================================================================
 def generar_titulo(tipo_grafico, nombre_acelerografo, unidad_g,fecha, tmin, tmax):
-    fecha_str = time_to_str(fecha, format='%Y-%m-%d')
+    fecha_str = formatear_fecha_utc(fecha)
     if tipo_grafico == 'AAC':
         unidad_str = " (g)" if unidad_g else " (m/s²)"
         tipo_grafico_str = "Aceleración"
@@ -678,7 +675,7 @@ def procesar_graficos_acelerografos(widget_grafico, tipo_grafico, proyecto_id, i
             unidad = 'g'
         t, canales, unidad = _canales_xml(resultados_ordenados, tipo_grafico, unidad)
 
-        fecha_str = time_to_str(resultados_ordenados[0]['tmin'], format='%Y-%m-%d')
+        fecha_str = formatear_fecha_utc(resultados_ordenados[0]['tmin'])
         titulo = (f"{NOMBRE_XML[tipo_grafico]} - {nombre_acelerografo} - {fecha_str} "
                   f"({tiempo_minimo} - {tiempo_maximo})")
         fig = _figura_aceleraciones(t, canales, titulo, unidad, estilo='pico')
